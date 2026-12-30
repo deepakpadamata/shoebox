@@ -100,6 +100,8 @@ Search runs entirely on the device that searches; only the one-time indexing is 
 - **Core** in Rust (iroh is Rust-native): library model, sync engine, blob store, import pipeline.
 - **UI**: **Tauri 2 everywhere** (macOS, Windows, Linux, iOS, Android) with the Rust core in-process and
   a single shared web UI (decision #11). Desktop and mobile are built in parallel (decision #14).
+- **Thin shell** (decision #22): Tauri commands adapt a plain Rust API, and logic stays in Rust, so a native
+  mobile shell (SwiftUI / Compose over UniFFI) can replace Tauri on one platform without moving logic.
 - **Headless keeper** (F4.6, MVP) = the core + a CLI/daemon. Same binary crate, no Tauri.
 - **Mobile background sync** is best-effort (decision #10): opportunistic OS background tasks
   (iOS BGTaskScheduler via a Tauri plugin, Android WorkManager), with the keeper as the backstop.

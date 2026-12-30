@@ -80,7 +80,6 @@ pub const COMMANDS: &[&str] = &[
     "device_storage",
     "revoke_device",
     "set_device_role",
-    "make_admin",
     "check_for_update",
     "dismiss_update",
     "set_update_checks",
@@ -353,14 +352,6 @@ pub async fn dispatch(core: &Arc<AppCore>, cmd: &str, args: Value) -> Result<Val
         }
         "set_update_checks" => {
             core.set_update_checks(arg(&args, "on")?)?;
-            Ok(json!({}))
-        }
-        "make_admin" => {
-            core.make_admin(
-                &arg::<String>(&args, "id")?,
-                &arg::<String>(&args, "phrase")?,
-            )
-            .await?;
             Ok(json!({}))
         }
         "set_device_role" => {

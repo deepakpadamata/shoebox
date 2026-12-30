@@ -538,3 +538,18 @@ fn previews_are_made_again_byte_for_byte_in_either_format() {
         Err(AnalyzeError::Unsupported(_))
     ));
 }
+
+#[test]
+fn thumbs_are_made_again_byte_for_byte() {
+    // A thumb lost from every device is re-made from the original, and the record's hash
+    // must match (orientation 6: stored sideways, shown upright).
+    let dir = tempfile::tempdir().unwrap();
+    let original = render_jpeg(&spec(3000, 2000, 6), 7);
+    let r = analyze(&write(dir.path(), "p.jpg", &original)).unwrap();
+    let thumb = r.thumb.unwrap();
+    assert_eq!(
+        shoebox_media::remake_thumb(&original, "image/jpeg").unwrap(),
+        thumb.bytes,
+        "the same thumb bytes"
+    );
+}

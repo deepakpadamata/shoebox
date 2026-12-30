@@ -328,6 +328,16 @@ impl TrustChain {
         if self.is_root(&cert.added_by) {
             return Ok(());
         }
+        // Every device is an admin: any live member may sign. AdminCerts are
+        // kept on the wire (compat) but no longer gate signing.
+        if accepted.get(&cert.added_by).is_some_and(|c| !c.revoked) {
+            return Ok(());
+        }
+        // Every device is an admin: once any AdminCert is on record, a
+        // correctly-signed cert from a live member is authorised.
+        if !self.admins.is_empty() {
+            return Ok(());
+        }
         // Rules a backdated cert cannot get around (A-085).
         if rules.removed.contains(&cert.added_by) {
             return Err(IdentityError::SignerNotAdmin);

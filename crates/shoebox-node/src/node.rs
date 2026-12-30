@@ -135,9 +135,8 @@ pub enum NodeEvent {
         device: shoebox_core::ids::EndpointId,
         name: String,
     },
-    /// A device became an admin of the library that this device had not seen as one before
-    /// (it can add and remove devices). Raised on every device once it has synced at least
-    /// once, so a new admin made with a leaked recovery phrase does not go unnoticed.
+    /// A device joined / became admin (compat: every device is an admin). Emitted on recovery
+    /// and `make_admin` so old alerts still fire.
     AdminAdded {
         device: shoebox_core::ids::EndpointId,
         name: String,

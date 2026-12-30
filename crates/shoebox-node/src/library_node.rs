@@ -49,7 +49,6 @@ pub(crate) struct Inner<L: LibraryStore> {
     pub(crate) notice_acked: Mutex<std::collections::HashSet<EndpointId>>,
     pub(crate) invites: Arc<Mutex<crate::pairing::Invites>>,
     pub(crate) recovery_approval: Mutex<Option<crate::recover::RecoveryDecideFn>>,
-    pub(crate) admin_watch: Mutex<crate::identity::AdminWatch>,
     /// One epoch change at a time: the same notice often arrives from two members at once, and
     /// two concurrent moves of the store would race (R1-06 found it).
     pub(crate) epoch_lock: tokio::sync::Mutex<()>,
@@ -111,7 +110,6 @@ impl<L: LibraryStore> LibraryNode<L> {
                 clip_extents: Mutex::new(HashMap::new()),
                 clip_checked: Mutex::new(std::collections::HashSet::new()),
                 recovery_approval: Mutex::new(None),
-                admin_watch: Mutex::new(crate::identity::AdminWatch::load(&data_dir)),
                 epoch_lock: tokio::sync::Mutex::new(()),
             }),
         };

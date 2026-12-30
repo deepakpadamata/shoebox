@@ -155,6 +155,80 @@ impl<L: LibraryStore> LibraryNode<L> {
         Ok(made)
     }
 
+    /// Make the thumb of `rec` from its original if this device holds the original and no
+    /// thumb. True if the thumb is held afterwards. A render that does not give the hash in
+    /// the record (another build of the decoder) is not kept: the record would not find it.
+    pub async fn ensure_thumb(&self, rec: &PhotoRecord) -> Result<bool> {
+        let blobs = self.node().blobs();
+        let hash = rec.thumb.hash;
+        if hash == rec.original.hash || blobs.has(&hash).await? {
+            return Ok(true);
+        }
+        if !blobs.kept(&rec.original.hash).await? {
+            return Ok(false);
+        }
+        let original = blobs.get(&rec.original.hash).await?;
+        let original_mime = rec.original.mime.clone();
+        let made = tokio::task::spawn_blocking(move || {
+            shoebox_media::remake_thumb(&original, &original_mime)
+        })
+        .await?;
+        let bytes = match made {
+            Ok(b) => b,
+            Err(e) => {
+                warn!("could not make the thumb of {}: {e}", rec.id);
+                return Ok(false);
+            }
+        };
+        if Blake3Hash::of_bytes(&bytes) != hash {
+            warn!("the thumb of {} came out different; not kept", rec.id);
+            return Ok(false);
+        }
+        blobs.add_bytes(bytes, Protection::Library).await?;
+        self.publish_holdings(vec![(hash, BlobKind::Thumb)])
+            .await?;
+        Ok(true)
+    }
+
+    /// Make again the thumbs that no device holds any more and this device can make (a
+    /// holding lost, never a thumb fetched). A few each pass.
+    pub async fn restore_thumbs(&self) -> Result<usize> {
+        let me = self.device();
+        let photos = self
+            .store()
+            .photos_by_time(TimeRange::ALL, Page::all())
+            .await?;
+        let mut made = 0;
+        for rec in &photos {
+            if made >= RESTORE_PER_PASS {
+                break;
+            }
+            let blobs = self.node().blobs();
+            if rec.thumb.hash == rec.original.hash
+                || blobs.has(&rec.thumb.hash).await?
+                || !blobs.kept(&rec.original.hash).await?
+            {
+                continue;
+            }
+            let elsewhere = self
+                .store()
+                .holders(&rec.thumb.hash)
+                .await?
+                .iter()
+                .any(|h| h.kind == BlobKind::Thumb && h.device != me);
+            if elsewhere {
+                continue;
+            }
+            if self.ensure_thumb(rec).await? {
+                made += 1;
+            }
+        }
+        if made > 0 {
+            debug!("made {made} thumb(s) again for the other devices");
+        }
+        Ok(made)
+    }
+
     /// Convert up to `limit` previews of the old kind (JPEG) to AVIF, newest photos first, for
     /// the photos this device converts (see [`converter`]). Returns how many were converted.
     pub async fn convert_previews(&self, limit: usize) -> Result<usize> {

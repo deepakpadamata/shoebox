@@ -1,0 +1,5 @@
+{"ts_ms":1798565108382,"kind":"fetch","name":"fetch_now","value":0.11683299999999999,"unit":"ms"}
+{"ts_ms":1798565109956,"kind":"fetch","name":"fetch_now","value":0.079,"unit":"ms"}
+{"ts_ms":1798565114598,"kind":"sync","name":"sync_now","value":10.829417,"unit":"ms"}
+{"ts_ms":1798565114641,"kind":"sync","name":"sync_now","value":2.080875,"unit":"ms"}
+{"ts_ms":1798565125093,"kind":"sync","name":"sync_now","value":10001.448833,"unit":"ms"}

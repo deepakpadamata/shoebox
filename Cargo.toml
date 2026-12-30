@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/shoebox-core",
+    "crates/shoebox-perf",
     "crates/shoebox-store-mem",
     "crates/shoebox-store-docs",
     "crates/shoebox-store-loro",
@@ -65,6 +66,7 @@ shoebox-ml = { path = "crates/shoebox-ml" }
 shoebox-node = { path = "crates/shoebox-node" }
 shoebox-web = { path = "crates/shoebox-web" }
 shoebox-testkit = { path = "crates/shoebox-testkit" }
+shoebox-perf = { path = "crates/shoebox-perf" }
 
 # Keep build artifacts small: full debuginfo for the iroh dependency tree made `target/` 13 GB.
 [profile.dev]

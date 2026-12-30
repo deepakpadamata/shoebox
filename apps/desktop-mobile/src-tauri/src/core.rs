@@ -388,6 +388,7 @@ impl AppCore {
     /// Open (creating on first use) the app's data directory and start the node. If this device
     /// already belongs to a library it is opened too.
     pub async fn open(dir: impl Into<PathBuf>, opts: AppOptions) -> Result<Arc<AppCore>> {
+        let _ = shoebox_perf::init(std::path::Path::new("perf"));
         let dir = dir.into();
         // HEIC and AVIF are decoded by the system where it can (I1-02).
         #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -711,23 +712,19 @@ impl AppCore {
                         Some(AppEvent::SecurityChanged)
                     }
                     NodeEvent::AdminAdded { device, name } => {
-                        let approved_here =
-                            core.approved_recoveries.lock().unwrap().contains(&device);
-                        if approved_here {
+                        if core.approved_recoveries.lock().unwrap().contains(&device) {
                             None
                         } else {
                             let id = hex::encode(device.0);
-                            {
-                                let mut f = core.file.lock().unwrap();
-                                f.alerts.retain(|a| a.device_id != id);
-                                f.alerts.push(crate::types::SecurityAlert {
-                                    kind: "admin_added".into(),
-                                    device_id: id,
-                                    device_name: name,
-                                    at_ms: now_ms() as f64,
-                                    notified: false,
-                                });
-                            }
+                            let mut f = core.file.lock().unwrap();
+                            f.alerts.retain(|a| a.device_id != id);
+                            f.alerts.push(crate::types::SecurityAlert {
+                                kind: "admin_added".into(),
+                                device_id: id,
+                                device_name: name,
+                                at_ms: now_ms() as f64,
+                                notified: false,
+                            });
                             let _ = core.save();
                             Some(AppEvent::SecurityChanged)
                         }
@@ -2286,7 +2283,7 @@ impl AppCore {
                 role: role_name(d.role).into(),
                 online: d.device == me || presence.iter().any(|p| p.id == d.device && p.online),
                 is_this_device: d.device == me,
-                admin: list.admins.iter().any(|a| a.admin == d.device),
+                admin: true, // every device is an admin
                 revoked: d.revoked,
                 path: path.into(),
                 latency_ms: latency,
@@ -2296,17 +2293,7 @@ impl AppCore {
         Ok(out)
     }
 
-    /// Make a device an admin with the recovery phrase (R1-04). No alert here: it was done here.
-    pub async fn make_admin(&self, id: &str, phrase: &str) -> Result<()> {
-        let ln = self.ln().await?;
-        let device = parse_device(id)?;
-        self.approved_recoveries.lock().unwrap().push(device);
-        ln.make_admin_with_phrase(phrase.trim(), &device).await?;
-        self.emit(AppEvent::DevicesChanged);
-        Ok(())
-    }
-
-    /// Give a device another role. Without a recovery phrase this device must be an admin.
+    /// Give a device another role. Any device may do this, with or without the phrase.
     pub async fn set_device_role(&self, id: &str, role: &str, phrase: Option<&str>) -> Result<()> {
         let ln = self.ln().await?;
         let (device, role) = (parse_device(id)?, parse_role(role)?);
@@ -2321,9 +2308,7 @@ impl AppCore {
         Ok(())
     }
 
-    /// Revoke a device and move the library to a new epoch. Without a recovery phrase this
-    /// device must be an admin and the other device must not be one; with the phrase any device
-    /// can remove any other (A-085).
+    /// Revoke a device and move the library to a new epoch. Any device may do this.
     pub async fn revoke_device(&self, id: &str, phrase: Option<&str>) -> Result<()> {
         let ln = self.ln().await?;
         let device = parse_device(id)?;

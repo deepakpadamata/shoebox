@@ -673,25 +673,8 @@ async fn the_keeper_manages_devices_from_its_command_line() {
         "the keeper hears about the phone"
     );
 
-    // A plain member cannot change roles; the wrong phrase does not help.
-    let err = call(serde_json::json!({"cmd":"role","device":"phone","role":"viewer"}))
-        .await
-        .unwrap_err();
-    assert!(
-        format!("{err:#}").to_lowercase().contains("admin"),
-        "{err:#}"
-    );
-    let err = call(
-        serde_json::json!({"cmd":"role","device":"phone","role":"viewer","phrase":"wrong words"}),
-    )
-    .await
-    .unwrap_err();
-    assert!(
-        format!("{err:#}").contains("24-word") || format!("{err:#}").contains("phrase"),
-        "{err:#}"
-    );
-    // With the phrase it can, naming the device.
-    call(serde_json::json!({"cmd":"role","device":"phone","role":"viewer","phrase":phrase}))
+    // Any device may change a role, with or without the phrase.
+    call(serde_json::json!({"cmd":"role","device":"phone","role":"viewer"}))
         .await
         .unwrap();
     assert!(
@@ -715,23 +698,7 @@ async fn the_keeper_manages_devices_from_its_command_line() {
         "{err:#}"
     );
 
-    // Making the keeper an admin needs the phrase; after that it needs none.
-    let err = call(serde_json::json!({"cmd":"make_admin","device":"pi"}))
-        .await
-        .unwrap_err();
-    assert!(format!("{err:#}").contains("phrase"), "{err:#}");
-    let pi = row("pi").await.unwrap();
-    let id = pi["id"].as_str().unwrap().to_string();
-    call(serde_json::json!({"cmd":"make_admin","device":&id[..8],"phrase":phrase}))
-        .await
-        .unwrap();
-    assert!(
-        wait_for(30, || async {
-            row("pi").await.is_some_and(|r| r["admin"] == true)
-        })
-        .await,
-        "the keeper is an admin"
-    );
+    // Every device is an admin: role changes need no phrase and no make_admin.
     call(serde_json::json!({"cmd":"role","device":"phone","role":"companion"}))
         .await
         .unwrap();
@@ -740,7 +707,7 @@ async fn the_keeper_manages_devices_from_its_command_line() {
             row("phone").await.is_some_and(|r| r["role"] == "companion")
         })
         .await,
-        "an admin keeper changes a role without the phrase"
+        "any device changes a role without the phrase"
     );
 
     // Removing a device moves the library to a new epoch.
@@ -821,46 +788,6 @@ async fn the_keeper_adds_a_device_with_a_pairing_string() {
         .pair(&ticket.to_string(), "pi", |_| true)
         .await
         .unwrap();
-
-    // Not an admin yet.
-    let err = Client::connect(d.control_path())
-        .await
-        .unwrap()
-        .add_device("companion", |_, _| {}, |_| true)
-        .await
-        .unwrap_err();
-    assert!(format!("{err:#}").contains("make-admin"), "{err:#}");
-    // The keeper's own entry reaches it with the first sync.
-    assert!(
-        wait_for(30, || async {
-            Client::connect(d.control_path())
-                .await
-                .unwrap()
-                .call_raw(
-                    serde_json::json!({"cmd":"make_admin","device":"pi","phrase":kit.phrase()}),
-                )
-                .await
-                .is_ok()
-        })
-        .await,
-        "the keeper can be made an admin"
-    );
-    assert!(
-        wait_for(30, || async {
-            let v = Client::connect(d.control_path())
-                .await
-                .unwrap()
-                .call_raw(serde_json::json!({"cmd":"devices"}))
-                .await
-                .unwrap();
-            v["devices"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|d| d["name"] == "pi" && d["admin"] == true)
-        })
-        .await
-    );
 
     // The new device pastes the string the keeper shows.
     let (tx, rx) = tokio::sync::oneshot::channel::<String>();

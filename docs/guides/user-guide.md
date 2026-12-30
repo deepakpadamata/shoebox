@@ -18,9 +18,8 @@ device, you remove it from another one.
 | Viewer | previews only, never originals | a family tablet |
 
 A role is not forever: *Devices → Role* next to a device changes it, for example when an old laptop becomes the
-keeper. It takes an admin device (the one you created the library on, and any device restored with the
-recovery phrase), or your recovery phrase from any other device. *Devices → Make admin* (with the phrase) gives
-you a second admin, so losing one device does not leave every change needing the phrase. The device switches as soon as it hears about the change.
+keeper. Any device may do it, with or without the phrase — there are no admins: every device is one.
+The recovery phrase is only needed to re-seed a library when *no* device survives. The device switches as soon as it hears about the change.
 
 **Copy count is the number to watch.** Every photo shows how many devices hold its original. The goal is
 two or more (you can change it in Settings), **or one copy on a keeper**: a keeper is the backstop, so a photo
@@ -98,9 +97,7 @@ old one and your library stays. It asks the Shoebox website twice a day and send
 ## When something goes wrong
 
 * **A device was lost or stolen.** On another device: *Backup → Devices*, open it and choose *Remove*. The remaining devices
-  move to a new library space the lost device cannot read. If the lost device was an **admin** (the one
-  you created the library on is), or you remove it from a device that is not one, you are asked for your
-  24-word recovery phrase: that way a thief holding an admin device cannot remove you instead.
+  move to a new library space the lost device cannot read. Any device may do this.
 * **All devices were lost.** Install Shoebox, choose *I lost my devices*, enter the 24 words and the link of
   any device that still has the library. (A keeper prints its link with `shoebox-keeper address`.) If that
   device has a screen, it asks whether to let the new device in: allow it there within two minutes.
@@ -109,9 +106,6 @@ old one and your library stays. It asks the Shoebox website twice a day and send
   the old one opens nothing. Remove any device you do not recognise first.
 * **"Your library's recovery phrase was replaced".** Shown on your other devices after a replacement. If it
   was you, get the new phrase to wherever you keep it; if not, check Backup → Devices for devices you do not know.
-* **"… became an admin of your library".** Shown on every device when a new admin appears, for example when
-  someone restores with the recovery phrase. If it was not you, someone has your phrase: remove that device
-  (Backup → Devices → Remove, with the phrase) and keep the phrase somewhere safer.
 * **The status chip says "Only on this phone" or "At risk".** You need another device online. Add a keeper, or open the app on your
   laptop while it is on the same Wi-Fi.
 * **Ask for help.** *Settings → Help → Create a diagnostics report* makes a text with versions, counts and

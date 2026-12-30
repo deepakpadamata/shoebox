@@ -1,0 +1,104 @@
+name: Builds (all platforms)
+
+# Every push and PR builds: iOS, macOS, Linux CLI (keeper) and Android.
+# Unsigned in CI: signing secrets live in release.yml only.
+
+on:
+  push:
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim,x86_64-apple-ios-sim,aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with: { tool: tauri-cli@2 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: apps/desktop-mobile/ui
+      - name: iOS (simulator + device, unsigned)
+        working-directory: apps/desktop-mobile/src-tauri
+        run: cargo tauri ios build --debug --target aarch64-sim || cargo tauri ios build --debug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: |
+            apps/desktop-mobile/src-tauri/gen/apple/build/**/*.app
+            apps/desktop-mobile/src-tauri/gen/apple/build/**/*.ipa
+          if-no-files-found: warn
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-apple-darwin,x86_64-apple-darwin }
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with: { tool: tauri-cli@2 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: apps/desktop-mobile/ui
+      - name: macOS universal (unsigned)
+        working-directory: apps/desktop-mobile/src-tauri
+        run: cargo tauri build --target universal-apple-darwin --features tauri-app --config tauri.models.conf.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: warn
+
+  linux-cli:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-unknown-linux-musl }
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v5
+      - run: uv tool install cargo-zigbuild || true
+      - name: Linux CLI keeper (static musl)
+        run: cargo zigbuild --release -p keeper --target x86_64-unknown-linux-musl || cargo build --release -p keeper --target x86_64-unknown-linux-musl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-cli
+          path: target/x86_64-unknown-linux-musl/release/shoebox-keeper
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-latest
+    env:
+      NDK_VERSION: 29.0.14206865
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: aarch64-linux-android }
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with: { tool: tauri-cli@2 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager --install "ndk;$NDK_VERSION"
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: apps/desktop-mobile/ui
+      - name: Android debug APK
+        working-directory: apps/desktop-mobile/src-tauri
+        run: cargo tauri android build --debug --apk --target aarch64 --features tauri-app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: apps/desktop-mobile/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error

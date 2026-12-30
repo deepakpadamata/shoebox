@@ -47,6 +47,7 @@ pub fn live() -> u64 {
 }
 
 /// Restart peak tracking from the current live bytes.
+#[allow(dead_code)] // not every bench binary tracks peaks
 pub fn reset_peak() {
     PEAK.store(live(), Ordering::Relaxed);
 }

@@ -204,21 +204,39 @@ impl AppCore {
         }
     }
 
-    /// Merge `from` into `into` (both people; a group is named first).
+    /// Merge `from` into `into`. An unnamed group merges straight into a named
+    /// person: all its faces are labelled as that person (no naming step).
     pub async fn merge_people(&self, from: &str, into: &str) -> Result<()> {
         let ln = self.ln().await?;
-        let (Who::Person(a), Who::Person(b)) = (Self::who_of(from)?, Self::who_of(into)?) else {
-            bail!("name a group before merging it");
-        };
-        ln.store()
-            .edit_person(
-                a,
-                PersonEdit {
-                    merged_into: Some(Some(b)),
-                    ..Default::default()
-                },
-            )
-            .await?;
+        let (f, i) = (Self::who_of(from)?, Self::who_of(into)?);
+        match (f, i) {
+            (Who::Person(a), Who::Person(b)) => {
+                ln.store()
+                    .edit_person(a, PersonEdit { merged_into: Some(Some(b)), ..Default::default() })
+                    .await?;
+            }
+            (Who::Group(g), Who::Person(b)) => {
+                // Every face in the group becomes this person.
+                let v = self.view().await?;
+                for (face, w) in &v.faces {
+                    if *w == Who::Group(g) {
+                        ln.store().label_face(face.photo, face.key().0, FaceEdit { is: Some(Some(b)), ..Default::default() }).await?;
+                    }
+                }
+            }
+            (Who::Person(a), Who::Group(g)) => {
+                // The person's faces join the group: label them into its top face's person.
+                let v = self.view().await?;
+                let p = new_person_id();
+                ln.store().edit_person(p, PersonEdit::default()).await?;
+                for (face, w) in &v.faces {
+                    if *w == Who::Group(g) || *w == Who::Person(a) {
+                        ln.store().label_face(face.photo, face.key().0, FaceEdit { is: Some(Some(p)), ..Default::default() }).await?;
+                    }
+                }
+            }
+            _ => bail!("merge needs a person or group on each side"),
+        }
         Ok(())
     }
 

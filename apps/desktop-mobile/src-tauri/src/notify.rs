@@ -58,7 +58,7 @@ pub fn decide(i: NotifyInput) -> Option<Notification> {
     })
 }
 
-/// The system notification for a security alert (R1-06): a new admin, or a replaced recovery
+/// The system notification for a security alert (R1-06): a new device, or a replaced recovery
 /// phrase. Names the device only; never anything secret.
 pub fn security_notification(alert: &crate::types::SecurityAlert) -> Notification {
     if alert.kind == "phrase_replaced" {
@@ -69,9 +69,9 @@ pub fn security_notification(alert: &crate::types::SecurityAlert) -> Notificatio
         }
     } else {
         Notification {
-            title: "New admin device".into(),
+            title: "New device".into(),
             body: format!(
-                "\u{201c}{}\u{201d} became an admin of your library. Open Shoebox if that was not you.",
+                "\u{201c}{}\u{201d} joined your library. Open Shoebox if that was not you.",
                 alert.device_name
             ),
         }
@@ -97,8 +97,8 @@ mod tests {
             at_ms: 1.0,
             notified: false,
         };
-        let n = security_notification(&alert("admin_added"));
-        assert_eq!(n.title, "New admin device");
+        let n = security_notification(&alert("device_added"));
+        assert_eq!(n.title, "New device");
         assert!(n.body.contains("Unknown tablet"));
         assert!(!n.body.contains(&"ab".repeat(32)), "no device ids");
         let n = security_notification(&alert("phrase_replaced"));

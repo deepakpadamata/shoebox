@@ -97,7 +97,7 @@ impl AppOptions {
 struct AppFile {
     device_name: String,
     role: Option<String>,
-    /// Unacknowledged new-admin alerts (see `SecurityAlert`).
+    /// Unacknowledged new-device alerts (see `SecurityAlert`).
     #[serde(default)]
     alerts: Vec<crate::types::SecurityAlert>,
     /// Look for a newer release now and then (R1-07); `None` = yes.
@@ -296,7 +296,7 @@ pub struct AppCore {
     events: broadcast::Sender<AppEvent>,
     pending_pairing: PendingAnswer,
     pending_recovery: Mutex<Option<PendingRecovery>>,
-    /// Devices this person let in (a recovery approved here) or made admin here: no alert for those.
+    /// Devices this person let in (a recovery approved here): no alert for those.
     approved_recoveries: Mutex<Vec<shoebox_core::ids::EndpointId>>,
     /// A newer release the last check found.
     update: Mutex<Option<crate::types::UpdateInfo>>,
@@ -719,7 +719,7 @@ impl AppCore {
                             let mut f = core.file.lock().unwrap();
                             f.alerts.retain(|a| a.device_id != id);
                             f.alerts.push(crate::types::SecurityAlert {
-                                kind: "admin_added".into(),
+                                kind: "device_added".into(),
                                 device_id: id,
                                 device_name: name,
                                 at_ms: now_ms() as f64,
@@ -1142,7 +1142,7 @@ impl AppCore {
         })
     }
 
-    /// Answer the recovery waiting on this device (`accept`: let that device in as an admin).
+    /// Answer the recovery waiting on this device (`accept`: let that device in).
     pub fn answer_recovery(&self, accept: bool) -> Result<()> {
         let pending = self.pending_recovery.lock().unwrap().take();
         let pending = pending.filter(|p| !p.answer.is_closed()).ok_or_else(|| {
@@ -1169,7 +1169,7 @@ impl AppCore {
         taken
     }
 
-    /// The person has seen the alert about this new admin device.
+    /// The person has seen the alert about this new device.
     pub fn dismiss_alert(&self, device_id: &str) -> Result<()> {
         self.file
             .lock()
@@ -2233,7 +2233,7 @@ impl AppCore {
     }
 
     /// How a device is named everywhere in the app. The name a device reports about itself is the
-    /// freshest; the certificate's name (set when it joined, updated by an admin) is the fallback.
+    /// freshest; the certificate's name (set when it joined, updated by another device) is the fallback.
     fn shown_name(
         &self,
         device: &EndpointId,
@@ -2723,7 +2723,7 @@ impl AppCore {
     /// Leave this device's library, to create a new one or join another: the data folder is set
     /// aside next to itself as `<folder>.left-<library>-<seconds>` (nothing is deleted, so it can
     /// be put back) and the app starts at first run once it is restarted, which the shell does.
-    /// The device key is kept. The other devices list this one until an admin removes it.
+    /// The device key is kept. The other devices list this one until a device removes it.
     pub async fn leave_library(&self) -> Result<String> {
         let id = match self.library.read().await.as_ref() {
             Some(ln) => hex::encode(ln.library_id().0),

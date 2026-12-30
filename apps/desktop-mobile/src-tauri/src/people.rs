@@ -146,8 +146,8 @@ impl AppCore {
         self.summaries(&ln, &recs).await
     }
 
-    /// Name a person, or an unnamed group (which becomes a person: its best faces are labelled
-    /// with the new person, and the group follows them).
+    /// Name a person, or an unnamed group (which becomes a person: all its faces are
+    /// labelled with the new person, so every photo in the group is the name).
     pub async fn name_person(&self, id: &str, name: &str) -> Result<String> {
         let name = name.trim();
         if name.is_empty() {
@@ -179,24 +179,19 @@ impl AppCore {
                         },
                     )
                     .await?;
-                let mut faces: Vec<&shoebox_search::people::FaceIn> = v
-                    .faces
-                    .iter()
-                    .filter(|(_, w)| *w == Who::Group(g))
-                    .map(|(f, _)| f)
-                    .collect();
-                faces.sort_by_key(|f| std::cmp::Reverse(f.quality));
-                for f in faces.into_iter().take(5) {
-                    ln.store()
-                        .label_face(
-                            f.photo,
-                            f.key().0,
-                            FaceEdit {
-                                is: Some(Some(p)),
-                                ..Default::default()
-                            },
-                        )
-                        .await?;
+                for (f, w) in &v.faces {
+                    if *w == Who::Group(g) {
+                        ln.store()
+                            .label_face(
+                                f.photo,
+                                f.key().0,
+                                FaceEdit {
+                                    is: Some(Some(p)),
+                                    ..Default::default()
+                                },
+                            )
+                            .await?;
+                    }
                 }
                 Ok(hex::encode(p.0))
             }
@@ -204,36 +199,75 @@ impl AppCore {
         }
     }
 
-    /// Merge `from` into `into`. An unnamed group merges straight into a named
-    /// person: all its faces are labelled as that person (no naming step).
+    /// Merge `from` into `into`, preserving the name: the target keeps its own name,
+    /// or takes the source's when it has none. A group merging into a person labels
+    /// all its faces as that person; a person merging into a group labels all the
+    /// group's faces as that person (the name and its photos survive); two groups
+    /// become one unnamed person holding both.
     pub async fn merge_people(&self, from: &str, into: &str) -> Result<()> {
+        if from == into {
+            return Ok(());
+        }
         let ln = self.ln().await?;
         let (f, i) = (Self::who_of(from)?, Self::who_of(into)?);
+        let v = self.view().await?;
+        let name_of = |p: &PersonId| {
+            v.persons
+                .get(p)
+                .map(|x| x.name.value.trim().to_string())
+                .unwrap_or_default()
+        };
+        let label_all = async |who: &Who, as_person: PersonId| -> Result<()> {
+            for (face, w) in &v.faces {
+                if w == who {
+                    ln.store()
+                        .label_face(
+                            face.photo,
+                            face.key().0,
+                            FaceEdit {
+                                is: Some(Some(as_person)),
+                                ..Default::default()
+                            },
+                        )
+                        .await?;
+                }
+            }
+            Ok(())
+        };
         match (f, i) {
             (Who::Person(a), Who::Person(b)) => {
+                if name_of(&b).is_empty() && !name_of(&a).is_empty() {
+                    ln.store()
+                        .edit_person(
+                            b,
+                            PersonEdit {
+                                name: Some(name_of(&a)),
+                                ..Default::default()
+                            },
+                        )
+                        .await?;
+                }
                 ln.store()
-                    .edit_person(a, PersonEdit { merged_into: Some(Some(b)), ..Default::default() })
+                    .edit_person(
+                        a,
+                        PersonEdit {
+                            merged_into: Some(Some(b)),
+                            ..Default::default()
+                        },
+                    )
                     .await?;
             }
             (Who::Group(g), Who::Person(b)) => {
-                // Every face in the group becomes this person.
-                let v = self.view().await?;
-                for (face, w) in &v.faces {
-                    if *w == Who::Group(g) {
-                        ln.store().label_face(face.photo, face.key().0, FaceEdit { is: Some(Some(b)), ..Default::default() }).await?;
-                    }
-                }
+                label_all(&Who::Group(g), b).await?;
             }
             (Who::Person(a), Who::Group(g)) => {
-                // The person's faces join the group: label them into its top face's person.
-                let v = self.view().await?;
+                label_all(&Who::Group(g), a).await?;
+            }
+            (Who::Group(g), Who::Group(h)) => {
                 let p = new_person_id();
                 ln.store().edit_person(p, PersonEdit::default()).await?;
-                for (face, w) in &v.faces {
-                    if *w == Who::Group(g) || *w == Who::Person(a) {
-                        ln.store().label_face(face.photo, face.key().0, FaceEdit { is: Some(Some(p)), ..Default::default() }).await?;
-                    }
-                }
+                label_all(&Who::Group(g), p).await?;
+                label_all(&Who::Group(h), p).await?;
             }
             _ => bail!("merge needs a person or group on each side"),
         }
@@ -323,5 +357,126 @@ impl AppCore {
         ln.set_people(on).await?;
         self.remove_unused_models(&ln).await;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::{AppCore, AppOptions};
+    use shoebox_core::model::ModelId;
+    use shoebox_search::models::FACES_MODEL;
+    use shoebox_search::shard::{Face, Rows, Shard, Vec8};
+    use std::path::Path;
+
+    async fn seeded() -> (tempfile::TempDir, std::sync::Arc<AppCore>, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let core = AppCore::open(dir.path(), AppOptions::local_only())
+            .await
+            .unwrap();
+        core.create_library("Test", "keeper").await.unwrap();
+        let sample = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../fixtures/samples/photo-gps.jpg");
+        core.import_paths(&[sample.display().to_string()])
+            .await
+            .unwrap();
+        let page = core.library_page(None, 10).await.unwrap();
+        let photo = page.items[0].id.clone();
+        (dir, core, photo)
+    }
+
+    fn face(spike: usize, pos: usize) -> Face {
+        let mut v = vec![0i8; 128];
+        v[spike] = 127;
+        // Distinct boxes, so each face has its own key.
+        let (x, y): (u16, u16) = ((1000 * (pos % 5) + 1000) as u16, (1000 * (pos / 5) + 1000) as u16);
+        Face {
+            bbox: [x, y, x + 5000, y + 5000],
+            landmarks: [0; 10],
+            quality: 200,
+            embedding: Vec8 { scale: 1.0, v },
+        }
+    }
+
+    /// Publish a Faces shard: `spikes` faces in one photo, then regroup so the
+    /// snapshot groups them (faces with the same spike group together).
+    async fn seed_faces(core: &AppCore, photo: &str, spikes: &[usize]) {
+        let ln = core.ln().await.unwrap();
+        let id = crate::core::parse_hash(photo).unwrap();
+        let rows = Rows::Faces(vec![spikes.iter().enumerate().map(|(i, s)| face(*s, i)).collect()]);
+        let shard = Shard::build(FACES_MODEL, 128, vec![], rows, vec![id]).unwrap();
+        ln.publish_shard(&shard).await.unwrap();
+        assert!(ln.regroup_people(FACES_MODEL, true).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn naming_a_group_labels_every_face() {
+        let (_d, core, photo) = seeded().await;
+        seed_faces(&core, &photo, &[0, 0, 0, 0, 0, 0]).await;
+        let list = core.people().await.unwrap();
+        assert_eq!(list.groups.len(), 1, "{list:?}");
+        let new_id = core
+            .name_person(&list.groups[0].id, "Deepak")
+            .await
+            .unwrap();
+        let faces = core.photo_faces(&photo).await.unwrap();
+        assert_eq!(faces.len(), 6);
+        assert!(
+            faces.iter().all(|f| f.person.as_deref() == Some(new_id.as_str())),
+            "every face is the name: {faces:?}"
+        );
+        let list = core.people().await.unwrap();
+        assert!(list.groups.is_empty());
+        assert_eq!(list.people[0].name, "Deepak");
+    }
+
+    #[tokio::test]
+    async fn merging_a_group_into_a_named_person_keeps_the_name() {
+        let (_d, core, photo) = seeded().await;
+        // Two clusters: spike 0 and spike 64.
+        seed_faces(&core, &photo, &[0, 0, 0, 0, 0, 64, 64, 64, 64, 64]).await;
+        let list = core.people().await.unwrap();
+        assert_eq!(list.groups.len(), 2, "{list:?}");
+        let first = list.groups[0].id.clone();
+        let second = list.groups[1].id.clone();
+        let alice = core.name_person(&first, "Alice").await.unwrap();
+        core.merge_people(&second, &alice).await.unwrap();
+        let faces = core.photo_faces(&photo).await.unwrap();
+        assert!(faces.iter().all(|f| f.person.as_deref() == Some(alice.as_str())));
+        let list = core.people().await.unwrap();
+        assert_eq!(list.people.len(), 1);
+        assert_eq!(list.people[0].name, "Alice");
+    }
+
+    #[tokio::test]
+    async fn merging_a_person_into_a_group_keeps_the_name() {
+        let (_d, core, photo) = seeded().await;
+        seed_faces(&core, &photo, &[0, 0, 0, 0, 0, 64, 64, 64, 64, 64]).await;
+        let list = core.people().await.unwrap();
+        assert_eq!(list.groups.len(), 2);
+        let alice = core.name_person(&list.groups[0].id, "Alice").await.unwrap();
+        let group_id = list.groups[1].id.clone();
+        core.merge_people(&alice, &group_id).await.unwrap();
+        let faces = core.photo_faces(&photo).await.unwrap();
+        assert!(faces.iter().all(|f| f.person.as_deref() == Some(alice.as_str())));
+        let list = core.people().await.unwrap();
+        assert_eq!(list.people.len(), 1);
+        assert_eq!(list.people[0].name, "Alice");
+    }
+
+    #[tokio::test]
+    async fn merging_two_named_people_keeps_the_target_name() {
+        let (_d, core, photo) = seeded().await;
+        seed_faces(&core, &photo, &[0, 0, 0, 0, 0, 64, 64, 64, 64, 64]).await;
+        let list = core.people().await.unwrap();
+        assert_eq!(list.groups.len(), 2);
+        let alice = core.name_person(&list.groups[0].id, "Alice").await.unwrap();
+        let bob = core.name_person(&list.groups[1].id, "Bob").await.unwrap();
+        core.merge_people(&alice, &bob).await.unwrap();
+        let list = core.people().await.unwrap();
+        assert_eq!(list.people.len(), 1, "{list:?}");
+        assert_eq!(list.people[0].name, "Bob");
+        let faces = core.photo_faces(&photo).await.unwrap();
+        assert!(faces.iter().all(|f| f.person.as_deref() == Some(bob.as_str())));
     }
 }

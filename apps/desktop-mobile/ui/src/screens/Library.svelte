@@ -60,6 +60,13 @@
       personCard = c ? { name: c.name, me: c.me, id: c.id } : null;
     }).catch(() => {});
   }
+  // Naming a group returns a new person id: follow it, so Hide/Merge still work.
+  async function saveRename() {
+    const id = await api.namePerson(photo!, renameName);
+    renameOpen = false;
+    if (id !== photo) go(`person/${id}`);
+    else reloadPerson();
+  }
   // Search results ranked by relevance have no day headers.
   let ranked = $state(false);
 
@@ -559,8 +566,8 @@
 
 <Sheet open={renameOpen} title="Rename" onclose={() => (renameOpen = false)} width={380}>
     <div class="stack">
-      <input class="input" placeholder="Name" aria-label="Name" bind:value={renameName} onkeydown={(e) => e.key === 'Enter' && (async () => { await api.namePerson(photo!, renameName); renameOpen = false; reloadPerson(); })()} />
-      <Button block onclick={async () => { await api.namePerson(photo!, renameName); renameOpen = false; reloadPerson(); }}>Save</Button>
+      <input class="input" placeholder="Name" aria-label="Name" bind:value={renameName} onkeydown={(e) => e.key === 'Enter' && saveRename()} />
+      <Button block onclick={saveRename}>Save</Button>
     </div>
   </Sheet>
   <Sheet open={hideConfirm} title="Hide this person?" onclose={() => (hideConfirm = false)} width={380}>
@@ -574,7 +581,7 @@
     <div class="stack">
       <p class="small">Merge {personCard?.name || 'this person'} into another person. Their photos stay.</p>
       {#each others as o (o.id)}
-        <button class="mergeopt" onclick={async () => { await api.mergePeople(photo!, o.id); mergeOpen = false; }}>
+        <button class="mergeopt" onclick={async () => { await api.mergePeople(photo!, o.id); mergeOpen = false; go(`person/${o.id.startsWith('group:') ? photo! : o.id}`); }}>
           <FaceCrop face={o.cover} size={44} />
           <span>{o.name || 'Unnamed'}</span>
           <span class="muted small">{plural(o.count, 'photo')}</span>

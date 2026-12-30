@@ -1,0 +1,16 @@
+# One-page Shoebox site, deployed to shoebox.dpkp.dev.
+#   npm i -g wrangler   # once
+#   wrangler login      # once (browser)
+#   scripts/deploy-site.sh
+name = "shoebox-site"
+compatibility_date = "2026-12-31"
+workers_dev = false
+
+[assets]
+directory = "."
+not_found_handling = "single-page-application"
+run_worker_first = false
+
+[[routes]]
+pattern = "shoebox.dpkp.dev"
+custom_domain = true

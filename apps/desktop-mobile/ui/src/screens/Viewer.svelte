@@ -309,9 +309,11 @@
   const date = $derived(dateTime(photo.taken_at));
 
   function key(e: KeyboardEvent) {
+    // Typing in a name (or any field) must not trigger viewer shortcuts.
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.target as HTMLElement)?.isContentEditable) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === 's' && !album && !(e.target instanceof HTMLInputElement)) { share(); return; }
-    if (e.key === 'f' && !album && !(e.target instanceof HTMLInputElement)) { toggleFavorite(); return; }
+    if (e.key === 's' && !album) { share(); return; }
+    if (e.key === 'f' && !album) { toggleFavorite(); return; }
     if (e.key === 'Escape') { if (info && viewport.mobile) info = false; else onclose(); }
     else if (e.key === 'ArrowRight') onmove(1);
     else if (e.key === 'ArrowLeft') onmove(-1);

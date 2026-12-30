@@ -351,8 +351,9 @@
 
   function keydown(e: KeyboardEvent) {
     if (viewing !== null) return;
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.target as HTMLElement)?.isContentEditable) return;
     if (e.key === 'Escape') selected = [];
-    if ((e.key === 'Delete' || e.key === 'Backspace') && selecting && !(e.target instanceof HTMLInputElement)) askDelete();
+    if ((e.key === 'Delete' || e.key === 'Backspace') && selecting) askDelete();
     if (e.key === 's' && selecting && !(e.target instanceof HTMLInputElement) && !(e.metaKey || e.ctrlKey)) shareSheet = true;
     // ⌘+ / ⌘− step the grid like a pinch: a Mac has no two-finger touch, so without these month
     // view (U1-18) and the densities could not be reached there.
@@ -573,7 +574,7 @@
   <Sheet open={hideConfirm} title="Hide this person?" onclose={() => (hideConfirm = false)} width={380}>
     <div class="stack">
       <p class="small">{personCard?.name || 'This person'} will leave People. Their photos stay in your library.</p>
-      <Button kind="danger" block onclick={async () => { await api.hidePerson(photo!, true); hideConfirm = false; }}>Hide</Button>
+      <Button kind="danger" block onclick={async () => { await api.hidePerson(photo!, true); hideConfirm = false; go('people'); }}>Hide</Button>
       <Button block onclick={() => (hideConfirm = false)}>Keep</Button>
     </div>
   </Sheet>

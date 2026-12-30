@@ -6,6 +6,7 @@
   import Shell from './screens/Shell.svelte';
   import MobileShell from './screens/MobileShell.svelte';
   import PairingPrompt from './screens/PairingPrompt.svelte';
+  import Shortcuts from './components/Shortcuts.svelte';
   import { viewport } from './lib/viewport.svelte';
   import Components from './dev/Components.svelte';
   import Logo from './components/Logo.svelte';
@@ -30,6 +31,8 @@
 {/if}
 
 {#if app.state?.has_library}<PairingPrompt />{/if}
+
+<Shortcuts />
 
 {#if app.toast}<div class="toast" role="status">{app.toast}</div>{/if}
 

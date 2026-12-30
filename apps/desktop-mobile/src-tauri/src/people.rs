@@ -276,18 +276,51 @@ impl AppCore {
 
     pub async fn hide_person(&self, id: &str, hidden: bool) -> Result<()> {
         let ln = self.ln().await?;
-        let Who::Person(p) = Self::who_of(id)? else {
-            bail!("not a person")
-        };
-        ln.store()
-            .edit_person(
-                p,
-                PersonEdit {
-                    hidden: Some(hidden),
-                    ..Default::default()
-                },
-            )
-            .await?;
+        match Self::who_of(id)? {
+            Who::Person(p) => {
+                ln.store()
+                    .edit_person(
+                        p,
+                        PersonEdit {
+                            hidden: Some(hidden),
+                            ..Default::default()
+                        },
+                    )
+                    .await?;
+            }
+            // Hiding a group: its faces become a hidden person (unhide restores it).
+            Who::Group(g) => {
+                if !hidden {
+                    bail!("a group is not hidden")
+                }
+                let v = self.view().await?;
+                let p = new_person_id();
+                ln.store()
+                    .edit_person(
+                        p,
+                        PersonEdit {
+                            hidden: Some(true),
+                            ..Default::default()
+                        },
+                    )
+                    .await?;
+                for (face, w) in &v.faces {
+                    if *w == Who::Group(g) {
+                        ln.store()
+                            .label_face(
+                                face.photo,
+                                face.key().0,
+                                FaceEdit {
+                                    is: Some(Some(p)),
+                                    ..Default::default()
+                                },
+                            )
+                            .await?;
+                    }
+                }
+            }
+            Who::Unknown => bail!("not a person"),
+        }
         Ok(())
     }
 
@@ -428,6 +461,22 @@ mod tests {
         let list = core.people().await.unwrap();
         assert!(list.groups.is_empty());
         assert_eq!(list.people[0].name, "Deepak");
+    }
+
+    #[tokio::test]
+    async fn hiding_a_group_moves_it_to_hidden() {
+        let (_d, core, photo) = seeded().await;
+        seed_faces(&core, &photo, &[0, 0, 0, 0, 0, 0]).await;
+        let list = core.people().await.unwrap();
+        assert_eq!(list.groups.len(), 1);
+        core.hide_person(&list.groups[0].id, true).await.unwrap();
+        let list = core.people().await.unwrap();
+        assert!(list.groups.is_empty(), "{list:?}");
+        assert_eq!(list.hidden.len(), 1, "{list:?}");
+        core.hide_person(&list.hidden[0].id, false).await.unwrap();
+        let list = core.people().await.unwrap();
+        assert!(list.hidden.is_empty());
+        assert_eq!(list.people.len(), 1);
     }
 
     #[tokio::test]

@@ -12,7 +12,7 @@ export type AppState = { has_library: boolean, device_name: string, device_id: s
  */
 membership: string, recovery_kit_saved: boolean, library_id: string | null, 
 /**
- * New admin devices this person has not acknowledged yet (newest last).
+ * New devices this person has not acknowledged yet (newest last).
  */
 alerts: Array<SecurityAlert>, 
 /**

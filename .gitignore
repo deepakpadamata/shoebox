@@ -18,3 +18,4 @@ dist/
 *.jks
 keystore.properties
 /apps/desktop-mobile/src-tauri/gen/apple/assets/
+site/.wrangler/

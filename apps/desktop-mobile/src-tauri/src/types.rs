@@ -31,7 +31,7 @@ ts_type! {
         pub membership: String,
         pub recovery_kit_saved: bool,
         pub library_id: Option<String>,
-        /// New admin devices this person has not acknowledged yet (newest last).
+        /// New devices this person has not acknowledged yet (newest last).
         pub alerts: Vec<SecurityAlert>,
         /// Someone is rejoining through this device with the recovery phrase and waits for an
         /// answer (`answer_recovery`).
@@ -51,12 +51,12 @@ ts_type! {
 }
 
 ts_type! {
-    /// A device became an admin of the library (it can add and remove devices). Shown until
-    /// dismissed: if it was not this person, their recovery phrase may be known to someone else.
+    /// A new device joined the library. Shown until dismissed: if it was not this person,
+    /// their recovery phrase may be known to someone else.
     pub struct SecurityAlert {
-        /// `admin_added` (the device below became an admin) or `phrase_replaced` (the recovery
+        /// `device_added` (the device below joined) or `phrase_replaced` (the recovery
         /// phrase was replaced on another device; no device named).
-        #[serde(default = "admin_added")]
+        #[serde(default = "device_added")]
         pub kind: String,
         pub device_id: String,
         pub device_name: String,
@@ -67,8 +67,8 @@ ts_type! {
     }
 }
 
-fn admin_added() -> String {
-    "admin_added".into()
+fn device_added() -> String {
+    "device_added".into()
 }
 
 ts_type! {

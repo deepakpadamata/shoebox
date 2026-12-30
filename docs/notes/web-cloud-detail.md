@@ -3,6 +3,11 @@
 Everything in this file is code, not a plan. "Works" means built and tested;
 "left" means a named gap, not an unknown.
 
+## Scope note (2026-12-31)
+
+Cloud **keeper** is out of scope: nothing is stored in the cloud. Only the
+read-only, single-album viewer remains (see `docs/notes/viewer.md`).
+
 ## Already working
 
 ### The link is a key, the bytes are ciphertext

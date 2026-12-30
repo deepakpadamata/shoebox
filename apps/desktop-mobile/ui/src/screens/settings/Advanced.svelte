@@ -141,7 +141,7 @@
 <Sheet open={leaveOpen} title="Leave this library?" onclose={() => { if (!leaving) leaveOpen = false; }} width={460}>
   <div class="stack">
     <p class="small">This device stops syncing and Shoebox starts over at first run, where you can create a new library or join another one.</p>
-    <p class="small muted">Nothing is deleted: this device's copy of the library is moved aside in its data folder. Originals only this device holds are no longer backed up anywhere; check Storage first. The other devices keep listing this one until an admin removes it.</p>
+    <p class="small muted">Nothing is deleted: this device's copy of the library is moved aside in its data folder. Originals only this device holds are no longer backed up anywhere; check Storage first. The other devices keep listing this one until another device removes it.</p>
     <Button kind="danger" block disabled={leaving} onclick={leave}>{leaving ? 'Leaving…' : 'Leave this library'}</Button>
     <Button block disabled={leaving} onclick={() => (leaveOpen = false)}>Cancel</Button>
   </div>

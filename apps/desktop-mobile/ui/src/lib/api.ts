@@ -223,10 +223,8 @@ export const api = {
   deviceStorage: () => call<DeviceStorageInfo[]>('device_storage'),
   /** What this device is downloading and sending right now, and what it still has to fetch. */
   transfers: () => call<Transfers>('transfers'),
-  /** `phrase`: the recovery phrase, needed only when re-seeding a library with no surviving device. */
-  revokeDevice: (id: string, phrase?: string) => call<{}>('revoke_device', { id, phrase: phrase ?? null }),
-  /** `phrase`: the recovery phrase, optional: any device may do this. */
-  setDeviceRole: (id: string, role: string, phrase?: string) => call<{}>('set_device_role', { id, role, phrase: phrase ?? null }),
+  revokeDevice: (id: string) => call<{}>('revoke_device', { id, phrase: null }),
+  setDeviceRole: (id: string, role: string) => call<{}>('set_device_role', { id, role, phrase: null }),
   health: () => call<Health>('health'),
   safetyStatus: () => call<SafetyStatus>('safety_status'),
   freeUpSpace: (dry_run: boolean) => call<FreeUpReport>('free_up_space', { dry_run }),

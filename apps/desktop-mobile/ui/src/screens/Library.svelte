@@ -568,7 +568,7 @@
   .selbar.phone .grow { order: -1; flex-basis: 100%; height: 0; }
   .selbar.phone .act { flex: 1; }
   .grow { flex: 1; }
-  .clear { width: 36px; height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); display: grid; place-items: center; cursor: pointer; }
+  .clear { width: var(--tap); height: var(--tap); border: 0; border-radius: 10px; background: transparent; color: var(--ink); display: grid; place-items: center; cursor: pointer; }
   .act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: var(--tap); min-height: var(--tap); padding: 2px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); font: inherit; font-size: var(--t-xs); cursor: pointer; }
   .selbar:not(.phone) .act { flex-direction: row; gap: 6px; min-height: 36px; font-size: var(--t-sm); }
   .act:hover, .clear:hover { background: var(--surface-2); }

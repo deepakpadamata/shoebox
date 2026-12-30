@@ -398,6 +398,7 @@ impl<L: LibraryStore> LibraryNode<L> {
     /// Fetch one blob of `photo` right now (the user opened it), bypassing the queue and a paused
     /// fetcher. Returns the device it came from; if the blob is already local, that is this device.
     pub async fn fetch_now(&self, photo: &PhotoId, kind: BlobKind) -> Result<FetchSource> {
+        let _perf = shoebox_perf::Timer::start("fetch", "fetch_now");
         let rec = self
             .store()
             .photo(photo)

@@ -244,7 +244,7 @@
 <style>
   /* On a tablet the status bar and home indicator sit over the web view: keep clear of them (0 on a computer). */
   .shell { display: flex; height: 100%; box-sizing: border-box; background: var(--surface); padding: var(--safe-top) env(safe-area-inset-right, 0px) var(--safe-bottom) env(safe-area-inset-left, 0px); }
-  .sidebar { width: 220px; flex: none; background: var(--surface-2); border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; overflow: auto; }
+  .sidebar { width: 220px; flex: none; min-height: 0; background: var(--surface-2); border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; }
   .brand { font-weight: 700; font-size: 15px; padding: 4px 8px 8px; display: flex; align-items: center; gap: 8px; }
   .grp { font-size: var(--t-xs); font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.05em; margin: 16px 8px 6px; }
   .it { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px; font-size: 13.5px; text-decoration: none; }
@@ -253,12 +253,13 @@
   .it .n { margin-left: auto; color: var(--ink-3); font-size: var(--t-sm); }
   .grp.link { text-decoration: none; display: block; }
   .grp.link:hover, .grp.link.on { color: var(--ink); }
-  .albums { display: grid; gap: 1px; }
+  .albums { display: grid; gap: 1px; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+  .it { min-width: 0; box-sizing: border-box; }
   .it .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
   .it .pill { font-size: var(--t-xs); padding: 1px 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-weight: 600; flex: none; }
   .it .badge { min-width: 18px; padding: 0 5px; text-align: center; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: var(--t-xs); font-weight: 700; flex: none; }
   .it.new { border: 0; background: none; font: inherit; font-size: 13.5px; color: var(--ink-2); cursor: pointer; width: 100%; text-align: left; }
-  .foot { margin-top: auto; padding: 10px 0 0; display: grid; gap: 2px; }
+  .foot { flex: none; margin-top: auto; padding: 10px 0 0; display: grid; gap: 2px; }
   .foot .device { padding: 8px 8px 0; }
   .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
   .toolbar { height: 52px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 18px; border-bottom: 1px solid var(--line); }

@@ -10,6 +10,7 @@
 //! each original, so paging and `at_risk` do not rescan the library.
 
 use crate::hlc::{Hlc, HlcClock};
+use crate::holdings_table::HoldingsTable;
 use crate::identity::{IdentityError, TrustChain};
 use crate::ids::{Blake3Hash, EndpointId, Timestamp};
 use crate::merge::{Lww, OrSet};
@@ -151,16 +152,14 @@ pub struct LibraryState {
     /// Present once the library's root key is known: certs are then verified (M2-01) and
     /// `devices`/`admins` only hold the ones that chain to the root.
     chain: Option<TrustChain>,
-    holdings: BTreeMap<(EndpointId, Blake3Hash), Lww<Option<BlobKind>>>,
+    /// Every holding register by blob, holders in device order; packed (M4-11e).
+    holdings: HoldingsTable,
     settings: BTreeMap<String, Lww<Vec<u8>>>,
     index_shards: BTreeMap<Blake3Hash, IndexShard>,
     indexers: BTreeMap<EndpointId, IndexerStatus>,
     persons: BTreeMap<PersonId, Person>,
     face_labels: BTreeMap<(PhotoId, [u8; 4]), FaceLabel>,
     motions: BTreeMap<PhotoId, MotionRecord>,
-    /// Devices currently holding each blob (any kind), sorted. A list, not a set: a blob has a
-    /// handful of holders, and a one-element `BTreeSet` allocates a whole node (M4-11).
-    holders_by_blob: BTreeMap<Blake3Hash, Vec<EndpointId>>,
 }
 
 fn cert_key(c: &DeviceCert) -> (Hlc, bool, Role, &str, &[u8]) {
@@ -228,14 +227,13 @@ impl LibraryState {
             devices: BTreeMap::new(),
             admins: BTreeMap::new(),
             chain: None,
-            holdings: BTreeMap::new(),
+            holdings: HoldingsTable::default(),
             settings: BTreeMap::new(),
             index_shards: BTreeMap::new(),
             indexers: BTreeMap::new(),
             persons: BTreeMap::new(),
             face_labels: BTreeMap::new(),
             motions: BTreeMap::new(),
-            holders_by_blob: BTreeMap::new(),
         }
     }
 
@@ -408,23 +406,14 @@ impl LibraryState {
         value: &Lww<Option<BlobKind>>,
     ) -> bool {
         self.observe(&value.hlc);
-        let merged = match self.holdings.get(&(device, blob)) {
+        let existing = self.holdings.get(&device, &blob);
+        let merged = match &existing {
             Some(existing) => existing.merge(value),
             None => value.clone(),
         };
-        let changed = self.holdings.insert((device, blob), merged.clone()) != Some(merged.clone());
+        let changed = existing.as_ref() != Some(&merged);
         if changed {
-            if merged.value.is_some() {
-                let holders = self.holders_by_blob.entry(blob).or_default();
-                if let Err(at) = holders.binary_search(&device) {
-                    holders.insert(at, device);
-                }
-            } else if let Some(holders) = self.holders_by_blob.get_mut(&blob) {
-                holders.retain(|d| *d != device);
-                if holders.is_empty() {
-                    self.holders_by_blob.remove(&blob);
-                }
-            }
+            self.holdings.insert(&device, &blob, &merged);
         }
         changed
     }
@@ -1043,7 +1032,7 @@ impl LibraryState {
             Touched::Admin(id) => self.admins.get(id).cloned().map(StateEntry::Admin),
             Touched::Holding(device, blob) => {
                 self.holdings
-                    .get(&(*device, *blob))
+                    .get(device, blob)
                     .map(|l| StateEntry::Holding {
                         device: *device,
                         blob: *blob,
@@ -1096,12 +1085,17 @@ impl LibraryState {
         );
         out.extend(self.devices.values().cloned().map(StateEntry::Device));
         out.extend(self.admins.values().cloned().map(StateEntry::Admin));
-        out.extend(self.holdings.iter().map(|((d, b), l)| StateEntry::Holding {
-            device: *d,
-            blob: *b,
-            kind: l.value,
-            hlc: l.hlc,
-        }));
+        out.extend(
+            self.holdings
+                .all()
+                .into_iter()
+                .map(|(device, blob, l)| StateEntry::Holding {
+                    device,
+                    blob,
+                    kind: l.value,
+                    hlc: l.hlc,
+                }),
+        );
         out.extend(
             self.purged
                 .iter()
@@ -1321,16 +1315,12 @@ impl LibraryState {
     /// excludes: a device this state has no certificate for, such as the one that created the
     /// library, still counts.)
     pub fn holders(&self, blob: &Blake3Hash) -> Vec<Holding> {
-        let Some(devices) = self.holders_by_blob.get(blob) else {
-            return vec![];
-        };
-        devices
-            .iter()
-            .filter(|d| !self.is_revoked(d))
-            .filter_map(|device| {
-                let lww = self.holdings.get(&(*device, *blob))?;
+        self.holdings
+            .of_blob(blob)
+            .filter(|(device, _)| !self.is_revoked(device))
+            .filter_map(|(device, lww)| {
                 lww.value.map(|kind| Holding {
-                    device: *device,
+                    device,
                     blob: *blob,
                     kind,
                     since: lww.hlc,
@@ -1339,36 +1329,32 @@ impl LibraryState {
             .collect()
     }
 
+    /// Devices (not revoked) holding `original` as an original.
+    fn original_holders<'a>(
+        &'a self,
+        original: &'a Blake3Hash,
+    ) -> impl Iterator<Item = EndpointId> + 'a {
+        self.holdings
+            .of_blob(original)
+            .filter(|(device, lww)| {
+                lww.value == Some(BlobKind::Original) && !self.is_revoked(device)
+            })
+            .map(|(device, _)| device)
+    }
+
     /// Number of distinct devices holding `original` as an original (a thumb is not a copy, nor
     /// is a revoked device's).
     pub fn copy_count(&self, original: &Blake3Hash) -> usize {
-        self.holders_by_blob.get(original).map_or(0, |devices| {
-            devices
-                .iter()
-                .filter(|d| {
-                    !self.is_revoked(d)
-                        && self
-                            .holdings
-                            .get(&(**d, *original))
-                            .is_some_and(|l| l.value == Some(BlobKind::Original))
-                })
-                .count()
-        })
+        self.original_holders(original).count()
     }
 
     /// Whether a keeper (a certified, not revoked device with the Keeper role) holds the original.
     /// One keeper is enough to call a photo backed up: that is what a keeper is for.
     pub fn held_by_keeper(&self, original: &Blake3Hash) -> bool {
-        self.holders_by_blob.get(original).is_some_and(|devices| {
-            devices.iter().any(|d| {
-                self.holdings
-                    .get(&(*d, *original))
-                    .is_some_and(|l| l.value == Some(BlobKind::Original))
-                    && self
-                        .devices
-                        .get(d)
-                        .is_some_and(|c| c.role == Role::Keeper && !c.revoked)
-            })
+        self.original_holders(original).any(|d| {
+            self.devices
+                .get(&d)
+                .is_some_and(|c| c.role == Role::Keeper && !c.revoked)
         })
     }
 

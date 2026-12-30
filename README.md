@@ -198,6 +198,7 @@ devices on one machine.
   gossip).
 - [docs/notes/assumptions.md](docs/notes/assumptions.md): the decisions made while building, by number (A-0xx), which
   commit messages refer to.
+- `docs/notes/perf.md`, `docs/notes/builds.md`, `docs/native/`: always-on perf logging, all-platform builds, native migration plan.
 - [docs/security/threat-model.md](docs/security/threat-model.md).
 
 ## Licence

@@ -48,10 +48,17 @@ Decisions from the first review pass (2026-10-22). Each one notes where it shows
 | 15 | Frontend framework | **Svelte 5 + Vite** inside Tauri 2. | 05 §6, M3 |
 | 16 | Minimum OS | **iOS 16 / Android 10**; desktop macOS 12+, Windows 10+, Ubuntu 22.04+ (and equivalents). | M3, M4 |
 | 17 | License | **Apache-2.0 OR MIT** for library crates (`shoebox-core`, `-node`, `-store-*`, `-media`, `-testkit`); **AGPL-3.0** for the apps (`keeper`, `desktop-mobile`). v2 hosted services can stay ours. A license check in CI keeps AGPL code out of the library crates. | M0 |
-| 18 | Root key custody | **Delegated admin certs.** The root key signs admin certs (by default for the first phone and the first desktop). Admin devices can pair and revoke. Otherwise the root key lives only in the recovery kit. | 05 §4, M2 |
+| 18 | Root key custody | **No admins.** Every device is an admin; `AdminCert` stays on the wire (compat) and is auto-issued. The root key lives only in the recovery kit and is needed only to re-seed a library when no device survives. | 05 §4, M2 |
 | 19 | Shared album limits (MVP) | **50 members, 50k items** per album. These are soft limits, enforced in the UI and the invite flow. | M5 |
 | 20 | Delivery assumptions | **Solo developer, strictly linear.** Issues are numbered in execution order. The MVP is planned in detail; v2 (hosted gateway, cloud backup, web viewer) is kept as epics. | `planning/` |
-| 21 | v0.1 scope (2026-10-26) | **A testers' preview of macOS, Android and the keeper on x86_64 Linux.** iOS is out of v0.1 (no Xcode, no iOS tester). The keeper is tested on the owner's Linux box, not a Raspberry Pi. The code goes to GitHub only once the rest of 0.1 is done, so CI, signed builds and the update feed come last. | `planning/` R1 |
+| 21 | v0.1 scope (2026-10-26) | **A testers' preview of macOS, Android, iOS (incl. iPad) and the keeper on x86_64 Linux.** Every push builds all four (`builds.yml`); iOS ships as a preview until a real iPhone/iPad tester signs off. The keeper is tested on the owner's Linux box, not a Raspberry Pi. The code goes to GitHub only once the rest of 0.1 is done, so CI, signed builds and the update feed come last. | `planning/` R1 |
+
+### UI stack review (2026-11-26)
+
+| # | Question | Decision | Affects |
+|---|---|---|---|
+| 23 | Native UI eventually? | **Yes, whole-shell per platform** (SwiftUI/Compose + UniFFI over `AppCore`) when the 100k timeline janks or the WebView's ~190 MB breaks the memory budget. Svelte + Tauri for v0.1. See `docs/native/`. | `docs/native/` |
+| 22 | Native UI later? | **Keep Tauri 2 (#11), but keep the Tauri layer thin** so any platform's shell can be swapped for a native one (SwiftUI / Compose over the Rust core via UniFFI) without moving logic. Rules: Tauri commands are thin adapters over a plain Rust API (no Tauri types in it); logic, state and policy live in Rust, not in Svelte or in command handlers; the web UI only renders and calls commands. Platform features the webview does badly (video, QR scanning, share sheet, background tasks, notifications) go native as plugins. **No screen-by-screen migration:** if a platform needs native UI, its whole shell goes native at once, and desktop stays on Tauri. **Trigger:** after the memory work, the 100k-photo timeline doesn't scroll smoothly on a mid-range Android phone, or the phone can't meet a sensible memory budget with the WebView's ~190 MB included (`docs/notes/phone-memory.md`). Android is the likely first. GPUI is out (no mobile). | architecture §Platforms, `apps/desktop-mobile` |
 
 ## Still open
 

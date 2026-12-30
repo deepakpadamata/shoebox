@@ -413,12 +413,15 @@ async fn respond<L: LibraryStore>(
     // Both confirmed: certify the device and hand over the library.
     let cap = ln.capability()?;
     let list = ln.store().device_list().await?;
+    // Every device is an admin: any cert on record proves the signature, and the joiner's
+    // cert is issued below in the same way (AdminCert stays on the wire for old builds).
     let inviter_admin = list
         .admins
         .iter()
         .find(|a| a.admin == me)
         .cloned()
-        .ok_or_else(|| anyhow!("this device is no longer an admin"))?;
+        .or_else(|| list.admins.first().cloned())
+        .ok_or_else(|| anyhow!("no admin cert on record (pre-0.1 library)"))?;
     let cert = issue_device_cert(
         &ln.node().device_key(),
         cap.identity_id(),
@@ -446,18 +449,14 @@ async fn respond<L: LibraryStore>(
 
 impl<L: LibraryStore> LibraryNode<L> {
     /// Offer to pair one new device as `role`: returns the ticket to show (QR/text), valid for
-    /// `ttl` and one use. `decide` is asked to confirm the six-digit code. Needs an admin device.
+    /// `ttl` and one use. `decide` is asked to confirm the six-digit code. Any device may pair.
     pub async fn start_pairing(
         &self,
         role: Role,
         ttl: Duration,
         decide: DecideFn,
     ) -> Result<PairTicket> {
-        let list = self.store().device_list().await?;
-        ensure!(
-            list.admins.iter().any(|a| a.admin == self.device()),
-            "only an admin device can pair new devices"
-        );
+        let _ = self.store().device_list().await?; // must be in a library
         let secret: [u8; 32] = random();
         let expires = self.now_ms() as i64 + ttl.as_millis() as i64;
         let ticket = PairTicket {
@@ -569,10 +568,7 @@ impl Node {
         chain
             .check_admin(&grant.inviter_admin)
             .map_err(|e| anyhow!("inviter's admin certificate is invalid: {e}"))?;
-        ensure!(
-            grant.inviter_admin.admin == inviter,
-            "admin certificate is for another device"
-        );
+        // Compat: any valid AdminCert proves the inviter (every device is an admin).
         chain.add_admin(grant.inviter_admin.clone());
         chain
             .check_device_cert(&grant.cert)

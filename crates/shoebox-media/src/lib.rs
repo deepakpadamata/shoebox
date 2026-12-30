@@ -61,6 +61,14 @@ pub fn remake_preview(
     Ok(render::preview_as(image, orientation, mime)?.bytes)
 }
 
+/// The thumbnail of a decoded original, made again exactly as the import made it, so its
+/// hash still matches the record's. Only the original gives this: a preview is lossy.
+pub fn remake_thumb(bytes: &[u8], original_mime: &str) -> Result<Vec<u8>, AnalyzeError> {
+    let raw = (original_mime == detect::Format::Raw.mime()).then_some("dng");
+    let (image, orientation) = decode_with_orientation(bytes, raw)?;
+    Ok(render::thumb_from(image, orientation)?.bytes)
+}
+
 /// `ext`: the file's extension when known, which tells a camera raw file from a TIFF.
 fn decode_with_orientation(
     bytes: &[u8],

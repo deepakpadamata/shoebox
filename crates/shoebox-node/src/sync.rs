@@ -107,6 +107,7 @@ impl<L: LibraryStore> LibraryNode<L> {
 
     /// Sync with a known peer right now and report the outcome (also used by the manager).
     pub async fn sync_now(&self, peer: EndpointId) -> Result<()> {
+        let _perf = shoebox_perf::Timer::start("sync", "sync_now");
         sync_peer(&self.inner, peer).await
     }
 

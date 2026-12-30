@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 shoebox-core.workspace = true
+shoebox-perf.workspace = true
 iroh.workspace = true
 iroh-blobs.workspace = true
 iroh-gossip.workspace = true

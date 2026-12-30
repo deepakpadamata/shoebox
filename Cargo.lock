@@ -1709,6 +1709,7 @@ dependencies = [
  "shoebox-media",
  "shoebox-ml",
  "shoebox-node",
+ "shoebox-perf",
  "shoebox-search",
  "shoebox-store",
  "swift-rs",
@@ -4078,6 +4079,7 @@ dependencies = [
  "shoebox-media",
  "shoebox-ml",
  "shoebox-node",
+ "shoebox-perf",
  "shoebox-search",
  "shoebox-store",
  "tempfile",
@@ -7514,6 +7516,7 @@ dependencies = [
  "serde_json",
  "shoebox-core",
  "shoebox-media",
+ "shoebox-perf",
  "shoebox-search",
  "shoebox-store-mem",
  "tempfile",
@@ -7524,6 +7527,15 @@ dependencies = [
  "tracing",
  "webpki-roots",
  "xtask",
+]
+
+[[package]]
+name = "shoebox-perf"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

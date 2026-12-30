@@ -14,10 +14,9 @@ be set with `--storage` or `$SHOEBOX_STORAGE`. `<storage>/keeper.lock` is held w
 | `address` | print this keeper's link (`shoebox-peer1…`), which a recovering device uses to reach it |
 | `status [--json]` | library counts, at-risk, devices and paths |
 | `devices [--json]` | list devices (id, name, role, admin, state) |
-| `devices add [--role companion\|keeper\|viewer] [--yes]` | add a new device: prints a pairing string (works once, five minutes) to paste into the new device's app, then shows the six-digit code to compare; the keeper must be an admin |
-| `devices remove <device> [--phrase]` (alias `revoke`) | remove a device and move the library to a new epoch; the keeper must be an admin and the device not one, or pass `--phrase` (asked for with typing hidden) to remove any device |
-| `devices role <device> keeper\|companion\|viewer [--phrase]` | change a device's role; an admin keeper needs no phrase |
-| `devices make-admin <device>` | make a device an admin (always asks for the recovery phrase) |
+| `devices add [--role companion\|keeper\|viewer] [--yes]` | add a new device: prints a pairing string (works once, five minutes) to paste into the new device's app, then shows the six-digit code to compare |
+| `devices remove <device> [--phrase]` (alias `revoke`) | remove a device and move the library to a new epoch; any device may do this |
+| `devices role <device> keeper\|companion\|viewer [--phrase]` | change a device's role; any device may do this |
 | `devices replace-phrase` | replace the recovery phrase: asks for the current one, prints the new 24 words once |
 | `album list [--json]` / `album keep <id>` / `album drop <id>` / `album join <invitation>` | shared albums this keeper is in; `keep` fetches every original of the album, `drop` lets them go; ids may be shortened to a unique prefix |
 | `service install [--system] [--user U] [--print]` / `service uninstall` | systemd unit (Linux) / launchd plist (macOS) |

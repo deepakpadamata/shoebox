@@ -18,6 +18,7 @@ path = "src/main.rs"
 
 [dependencies]
 shoebox-core.workspace = true
+shoebox-perf.workspace = true
 shoebox-node.workspace = true
 shoebox-search.workspace = true
 shoebox-ml.workspace = true

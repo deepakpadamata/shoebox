@@ -160,12 +160,14 @@ impl<L: LibraryStore> LibraryNode<L> {
         let old = self.capability()?;
         let new = self.store().begin_rotation().await?;
         let list = self.store().device_list().await?;
+        // Any device may rotate; the cert is re-issued for every member below.
         let admin = list
             .admins
             .iter()
             .find(|a| a.admin == self.device())
             .cloned()
-            .ok_or_else(|| anyhow!("only an admin device can rotate the library"))?;
+            .or_else(|| list.admins.first().cloned())
+            .ok_or_else(|| anyhow!("no admin cert on record (pre-0.1 library)"))?;
         let revocation = list
             .devices
             .iter()
@@ -203,24 +205,15 @@ impl<L: LibraryStore> LibraryNode<L> {
             list.devices.iter().any(|d| d.device == me && !d.revoked),
             "this device is not a member of the library"
         );
-        // Who is an admin and who is a member now, signed by the new root.
+        // Every member is an admin, signed by the new root (compat no-op).
         let mut certs = vec![];
-        let mut admins: Vec<EndpointId> = list.admins.iter().map(|a| a.admin).collect();
-        if !admins.contains(&me) {
-            admins.push(me); // whoever holds the phrase can act on what follows
-        }
-        for admin in admins {
-            let expires = list
-                .admins
-                .iter()
-                .find(|a| a.admin == admin)
-                .and_then(|a| a.expires_at);
+        for d in list.devices.iter().filter(|d| !d.revoked) {
             certs.push(SignedDeviceChange::Admin(issue_admin_cert(
                 &new_root,
                 identity,
-                admin,
+                d.device,
                 self.holdings_hlc(),
-                expires,
+                None,
             )));
         }
         for d in list.devices.iter().filter(|d| !d.revoked) {
@@ -386,15 +379,10 @@ impl<L: LibraryStore> LibraryNode<L> {
         // notice from an admin it knows was revoked, or whose admin rights have expired by its own
         // clock, is refused (another member may forward one it adopted before it heard).
         let signer = notice.admin.admin;
-        let now = self.now_ms() as i64;
         let list = self.store().device_list().await?;
         ensure!(
             !list.devices.iter().any(|d| d.device == signer && d.revoked),
             "invalid rotation notice: its signer was removed from this library"
-        );
-        ensure!(
-            notice.admin.expires_at.is_none_or(|t| t.0 > now),
-            "invalid rotation notice: its signer's admin rights have expired"
         );
         if notice.revocation.device == self.device() {
             bail!("this device was revoked");

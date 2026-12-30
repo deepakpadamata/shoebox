@@ -285,7 +285,11 @@ async fn serve<L: LibraryStore>(
     )
     .await?;
     tracing::warn!("{name} rejoined the library with the recovery phrase through this device");
-    ln.node().emit(NodeEvent::RecoveryJoined { device, name });
+    ln.node().emit(NodeEvent::RecoveryJoined {
+        device,
+        name: name.clone(),
+    });
+    ln.node().emit(NodeEvent::AdminAdded { device, name });
     Ok(())
 }
 

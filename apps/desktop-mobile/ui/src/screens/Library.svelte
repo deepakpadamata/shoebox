@@ -136,7 +136,9 @@
     const s = Math.ceil(b.n / rate);
     return s < 90 ? ' about a minute left' : s < 3600 ? ` about ${Math.ceil(s / 60)} min left` : ` about ${Math.ceil(s / 3600)} h left`;
   });
-  const firstSync = $derived(source === 'all' && wantThumbs.length > 0 && missingThumbs > 0 && app.peersOnline > 0);
+  // Only while thumbs are actually arriving: a stalled count (a few lost holdings) must not
+  // hold the banner up forever. `gettingEta` is set only when the count is falling.
+  const firstSync = $derived(source === 'all' && wantThumbs.length > 0 && missingThumbs > 0 && app.peersOnline > 0 && gettingEta !== '');
 
   const layout = $derived(buildLayout(items, { width, minTile: monthView ? DENSITIES[0] : minTile, gap: GAP, headHeight: HEAD, days: !ranked, pack: !monthView, group: monthView ? 'month' : 'day' }));
   const range = $derived(visibleRows(layout, scrollTop, viewport));

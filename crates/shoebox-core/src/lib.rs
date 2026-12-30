@@ -12,6 +12,7 @@ pub mod codec;
 pub mod conformance;
 pub mod entry_codec;
 pub mod hlc;
+mod holdings_table;
 pub mod identity;
 pub mod ids;
 pub mod library_state;

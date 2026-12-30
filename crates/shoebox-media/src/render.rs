@@ -257,6 +257,13 @@ pub fn thumbnail(image: &DynamicImage) -> Result<Rendition, AnalyzeError> {
     )
 }
 
+/// The thumbnail of a decoded picture that is not yet upright, cut from the preview-sized
+/// picture exactly as [`renditions`] cuts it, so re-making it from an original gives the
+/// same bytes the import made.
+pub fn thumb_from(image: DynamicImage, exif_orientation: u16) -> Result<Rendition, AnalyzeError> {
+    thumbnail(&orient(fit(image, PREVIEW_LONG_EDGE), exif_orientation))
+}
+
 /// A decoded picture brought down to at most `max_edge` px on its long side (never up), then
 /// turned upright.
 pub fn upright(image: DynamicImage, exif_orientation: u16, max_edge: u32) -> DynamicImage {

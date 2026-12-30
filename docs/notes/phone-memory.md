@@ -108,13 +108,19 @@ referenced (A-092). `dumpsys meminfo org.shoebox.desktop`, in MB (PSS):
   * Borrowing (`serde_bytes`, `from_bytes` into `&[u8]`) halves the transient on the receiving side even before batching.
 * **M4-11c · Measure on the S25.** Run `store-bench --backend loro-net --photos 100000` as an Android test binary, or open the
   app on a 100k library made by `shoebox-dev`, and read `dumpsys meminfo` at rest and during the first sync.
-* **M4-11d · A shallow document on phones (design first).**
-  * A Loro shallow snapshot keeps the state and drops the history, which would leave the document at roughly the size of its
-    values.
-  * The cost: a phone could no longer bring a peer up to date from before its shallow point. That peer would need another
-    device, or a full snapshot.
-  * That conflicts with "features never need another device online" (only one-time processing may be split), so it needs a
-    design that keeps any two devices able to sync.
+* **M4-11d · Trimming Loro history: dropped (2026-11-26).** Measured on the Mac's library (28k photos, 3 devices) with
+  `store-bench --bin loro-history <replica dir>`:
+  * Today's update form is 223 MB of live heap. A shallow snapshot with every operation trimmed is 303 MB, because Loro
+    keeps the trim-point state as a second copy and keeps a snapshot's encoded bytes after decoding them. The same values
+    written once, with no history at all, are 156 MB.
+  * There are only 1.34 operations per key, so history is at most 30% of the document.
+  * Holdings are 82% of the state: 219k records, with 34 MB of keys and 38 MB of values. A smaller holding record is the
+    bigger lever.
+* **M4-11e · Smaller holding records** (`holdings-records.md`).
+  * One record per device per photo, plus a leaner in-memory index.
+  * Switched in by an automatic refresh rotation once every device can read the new form.
+  * On the Mac's library this takes Loro from 223 to about 58 MB.
+  * The holdings index already went from 64 to 12 MB (step 1, done).
 * **Signature verdicts are saved before the records of a big import are folded,** so the first save after a first sync is
   empty. They are written again at the next idle compaction, but a phone closed before that re-checks every signature on its
   next start (1.7 s at 100k here).

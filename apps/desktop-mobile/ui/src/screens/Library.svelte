@@ -36,15 +36,29 @@
   }
   let { source, album, photo, query = '', onsearch, hidden = false }: Props = $props();
   // 'This is me' lives here, once, on the person's own page — not on every card.
-  let personCard = $state<{ name: string; me: boolean } | null>(null);
+  // All person actions live here: rename, merge, hide, this-is-me. People is faces only.
+  let personCard = $state<{ name: string; me: boolean; id: string } | null>(null);
+  let others = $state<PeopleList['people']>([]);
   let meConfirm = $state(false);
+  let hideConfirm = $state(false);
+  let renameOpen = $state(false);
+  let renameName = $state('');
+  let mergeOpen = $state(false);
   $effect(() => {
     if (source !== 'person' || !photo) return;
     api.people().then((l: PeopleList) => {
-      const c = [...l.people, ...l.groups].find((x) => x.id === photo);
-      personCard = c ? { name: c.name, me: c.me } : null;
+      const c = [...l.people, ...l.groups, ...l.hidden].find((x) => x.id === photo);
+      personCard = c ? { name: c.name, me: c.me, id: c.id } : null;
+      others = [...l.people, ...l.groups].filter((x) => x.id !== photo);
     }).catch(() => {});
   });
+  function reloadPerson() {
+    if (!photo) return;
+    api.people().then((l: PeopleList) => {
+      const c = [...l.people, ...l.groups, ...l.hidden].find((x) => x.id === photo);
+      personCard = c ? { name: c.name, me: c.me, id: c.id } : null;
+    }).catch(() => {});
+  }
   // Search results ranked by relevance have no day headers.
   let ranked = $state(false);
 
@@ -413,10 +427,16 @@
       <ProgressBar total={wantThumbs.length} segments={[{ value: wantThumbs.length - missingThumbs, tone: 'info' }]} label="Previews downloaded" />
     </div>
   {/if}
-  {#if source === 'person' && personCard && !personCard.me}
+  {#if source === 'person' && personCard}
     <div class="personbar">
-      <span class="small muted">{personCard.name || 'Unnamed person'} — {items.length} photos</span>
-      <Button size="sm" kind="ghost" onclick={() => (meConfirm = true)}>This is me…</Button>
+      <h2 class="ptitle">{personCard.name || 'Unnamed person'}</h2>
+      <span class="small muted">{items.length} photos</span>
+      <div class="pactions">
+        <Button size="sm" kind="ghost" onclick={() => { renameName = personCard!.name; renameOpen = true; }}>Rename</Button>
+        <Button size="sm" kind="ghost" onclick={() => (mergeOpen = true)}>Merge…</Button>
+        <Button size="sm" kind="ghost" onclick={() => (hideConfirm = true)}>Hide</Button>
+        {#if !personCard.me}<Button size="sm" kind="ghost" onclick={() => (meConfirm = true)}>This is me…</Button>{/if}
+      </div>
     </div>
   {/if}
   <div class="body">
@@ -536,10 +556,31 @@
   </div>
 </Sheet>
 
-<Sheet open={meConfirm} title="This is you?" onclose={() => (meConfirm = false)} width={380}>
+<Sheet open={renameOpen} title="Rename" onclose={() => (renameOpen = false)} width={380}>
+    <div class="stack">
+      <input class="input" placeholder="Name" aria-label="Name" bind:value={renameName} onkeydown={(e) => e.key === 'Enter' && (async () => { await api.namePerson(photo!, renameName); renameOpen = false; reloadPerson(); })()} />
+      <Button block onclick={async () => { await api.namePerson(photo!, renameName); renameOpen = false; reloadPerson(); }}>Save</Button>
+    </div>
+  </Sheet>
+  <Sheet open={hideConfirm} title="Hide this person?" onclose={() => (hideConfirm = false)} width={380}>
+    <div class="stack">
+      <p class="small">{personCard?.name || 'This person'} will leave People. Their photos stay in your library.</p>
+      <Button kind="danger" block onclick={async () => { await api.hidePerson(photo!, true); hideConfirm = false; }}>Hide</Button>
+      <Button block onclick={() => (hideConfirm = false)}>Keep</Button>
+    </div>
+  </Sheet>
+  <Sheet open={mergeOpen} title="Merge into…" onclose={() => (mergeOpen = false)} width={380}>
+    <div class="stack">
+      <p class="small">Merge {personCard?.name || 'this person'} into another person. Their photos stay.</p>
+      {#each others as o (o.id)}
+        <Button block onclick={async () => { await api.mergePeople(photo!, o.id); mergeOpen = false; }}>Merge into {o.name || 'Unnamed'}</Button>
+      {/each}
+    </div>
+  </Sheet>
+  <Sheet open={meConfirm} title="This is you?" onclose={() => (meConfirm = false)} width={380}>
     <div class="stack">
       <p class="small">Faces will be grouped under you, and "me" shows on this person.</p>
-      <Button block onclick={async () => { await api.setMe(photo!); meConfirm = false; personCard = { name: personCard!.name, me: true }; }}>Yes, this is me</Button>
+      <Button block onclick={async () => { await api.setMe(photo!); meConfirm = false; personCard = { ...personCard!, me: true }; }}>Yes, this is me</Button>
       <Button block onclick={() => (meConfirm = false)}>Cancel</Button>
     </div>
   </Sheet>
@@ -579,7 +620,10 @@
 </Sheet>
 
 <style>
-  .personbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .personbar { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .ptitle { font-size: var(--t-lg); margin: 0; }
+  .pactions { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+  .input { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); padding: 0 12px; color: var(--ink); font: inherit; width: 100%; box-sizing: border-box; }
   .stack { display: flex; flex-direction: column; gap: 12px; }
   .wrap { height: 100%; display: flex; flex-direction: column; min-height: 0; }
   .selbar { position: absolute; left: 12px; right: 12px; top: 8px; z-index: 6; display: flex; align-items: center; gap: 2px;

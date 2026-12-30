@@ -3,10 +3,10 @@ import type { DeviceInfo, DeviceStorageInfo, Transfers } from './api';
 import { eta, GrowthRates, rowActivity, summarize } from './activity';
 
 const dev = (id: string, name: string, role: string, extra: Partial<DeviceInfo> = {}): DeviceInfo => ({
-  id, name, role, online: true, is_this_device: false, admin: false, revoked: false, path: 'lan', latency_ms: 3, ...extra,
+  id, name, role, online: true, is_this_device: false, revoked: false, path: 'lan', latency_ms: 3, ...extra,
 });
 const phone = dev('p', 'S25', 'companion', { is_this_device: true });
-const nest = dev('n', 'nest', 'keeper', { admin: true });
+const nest = dev('n', 'nest', 'keeper');
 const mba = dev('m', 'MBA', 'companion');
 const devices = [phone, nest, mba];
 const store = (id: string, originals: number): DeviceStorageInfo => ({ id, originals, original_bytes: originals * 1e7, other_bytes: 0 });

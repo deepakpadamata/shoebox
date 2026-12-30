@@ -2283,7 +2283,6 @@ impl AppCore {
                 role: role_name(d.role).into(),
                 online: d.device == me || presence.iter().any(|p| p.id == d.device && p.online),
                 is_this_device: d.device == me,
-                admin: true, // every device is an admin
                 revoked: d.revoked,
                 path: path.into(),
                 latency_ms: latency,

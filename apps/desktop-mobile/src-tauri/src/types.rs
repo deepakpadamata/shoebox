@@ -368,7 +368,6 @@ ts_type! {
         pub role: String,
         pub online: bool,
         pub is_this_device: bool,
-        pub admin: bool,
         pub revoked: bool,
         /// `lan`, `direct`, `relay` or `none`.
         pub path: String,

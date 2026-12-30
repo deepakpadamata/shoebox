@@ -52,32 +52,10 @@
   const kindLabel: Record<string, string> = { thumb: 'Thumbnail', preview: 'Preview', original: 'Original', other: 'Library data' };
   let addOpen = $state(false);
   let revoking = $state<DeviceInfo | null>(null);
-  let phrase = $state('');
   let changing = $state<DeviceInfo | null>(null);
-  let promoting = $state<DeviceInfo | null>(null);
-  async function makeAdmin() {
-    if (!promoting) return;
-    busy = true;
-    try {
-      await api.makeAdmin(promoting.id, phrase);
-      toast(`${promoting.is_this_device ? 'This device' : promoting.name} is now an admin`);
-      promoting = null;
-      phrase = '';
-      await load();
-    } catch (e) {
-      fail(e);
-    } finally {
-      busy = false;
-    }
-  }
   let newRole = $state('companion');
   const roleHelp = ROLE_HELP;
   let busy = $state(false);
-  const me = $derived(devices.find((d) => d.is_this_device));
-  const admins = $derived(devices.filter((d) => d.admin && !d.revoked && !d.is_this_device).map((d) => d.name).join(' or '));
-  // Admins remove ordinary devices on their own; an admin device, or a removal from a device
-  // that is no admin, needs the recovery phrase.
-  const needsPhrase = $derived(!!revoking && (revoking.admin || !me?.admin));
 
   async function load() {
     devices = await api.devices();
@@ -94,17 +72,15 @@
   function openRole(d: DeviceInfo) {
     changing = d;
     newRole = d.role;
-    phrase = '';
   }
 
   async function changeRole() {
     if (!changing) return;
     busy = true;
     try {
-      await api.setDeviceRole(changing.id, newRole, me?.admin ? undefined : phrase);
+      await api.setDeviceRole(changing.id, newRole);
       toast(`${changing.name} is now a ${newRole}`);
       changing = null;
-      phrase = '';
       await load();
     } catch (e) {
       fail(e);
@@ -116,10 +92,9 @@
   async function revoke() {
     if (!revoking) return;
     try {
-      await api.revokeDevice(revoking.id, needsPhrase ? phrase : undefined);
+      await api.revokeDevice(revoking.id);
       toast(`${revoking.name} was removed from the library`);
       revoking = null;
-      phrase = '';
       await load();
     } catch (e) {
       fail(e);
@@ -135,12 +110,7 @@
   {#if mode === 'devices'}
   <div class="row-flex head">
     <div class="grow muted small">Devices that hold this library. Everything stays between them.</div>
-    {#if !me || me.admin}
       <Button kind="primary" size="sm" onclick={() => { addOpen = true; }}><Icon name="add" size={16} /> Add a device</Button>
-    {:else}
-      <!-- Only an admin device can pair (U1-04: no button that can only fail; found on the S25). -->
-      <span class="muted small">{admins ? `Add devices from ${admins}.` : 'Only an admin device can add devices.'}</span>
-    {/if}
   </div>
   {/if}
 
@@ -187,7 +157,7 @@
             <Avatar name={d.name} size={38} />
             <div class="grow left">
               <div class="t1">{d.name}{#if d.is_this_device}<span class="muted">&nbsp;(this device)</span>{/if}</div>
-              <div class="t2 muted">{roleDoes(d.role)}{d.admin ? ' · admin' : ''}</div>
+              <div class="t2 muted">{roleDoes(d.role)}</div>
             </div>
             {#if !d.is_this_device}<Pill tone={pathTone(d)}>{pathLabel(d)}</Pill>{/if}
             <span class="dot" class:on={d.online} class:relay={d.path === 'relay'}></span>
@@ -208,7 +178,7 @@
         <div class="trow">
           <div class="row-flex who">
             <Avatar name={d.name} size={36} />
-            <div class="left"><div class="t1">{d.name}{#if d.is_this_device}<span class="muted">&nbsp;(this device)</span>{/if}</div><div class="t2 muted">{roleDoes(d.role)}{d.admin ? ' · admin' : ''}</div></div>
+            <div class="left"><div class="t1">{d.name}{#if d.is_this_device}<span class="muted">&nbsp;(this device)</span>{/if}</div><div class="t2 muted">{roleDoes(d.role)}</div></div>
           </div>
           <div class="row-flex conn">
             {#if d.is_this_device}<Pill>This device</Pill>{:else}<Pill tone={pathTone(d)}>{pathLabel(d)}</Pill><span class="dot" class:on={d.online} class:relay={d.path === 'relay'}></span>{#if d.latency_ms != null}<span class="tiny muted">{d.latency_ms} ms</span>{/if}{/if}
@@ -222,9 +192,8 @@
             <button class="kebab" aria-label="Actions for {d.name}" onclick={(e) => { e.stopPropagation(); menuFor = menuFor === d.id ? null : d.id; }}>⋯</button>
             {#if menuFor === d.id}
               <div class="menu" role="menu">
-                {#if !d.admin}<button role="menuitem" onclick={() => { menuFor = null; promoting = d; phrase = ''; }}>Make admin…</button>{/if}
                 <button role="menuitem" onclick={() => { menuFor = null; openRole(d); }}>Change what it does…</button>
-                {#if !d.is_this_device}<button role="menuitem" class="danger" onclick={() => { menuFor = null; revoking = d; phrase = ''; }}>Remove…</button>{/if}
+                {#if !d.is_this_device}<button role="menuitem" class="danger" onclick={() => { menuFor = null; revoking = d; }}>Remove…</button>{/if}
               </div>
             {/if}
           </div>
@@ -255,21 +224,20 @@
     {@const act = rowActivity(d, transfers, devices, storage, total, rates)}
     <div class="stack">
       <dl class="kv small">
-        <dt>What it does</dt><dd>{roleDoes(d.role)} <span class="tag">{roleLabel(d.role)}{d.admin ? ' · admin' : ''}</span></dd>
+        <dt>What it does</dt><dd>{roleDoes(d.role)} <span class="tag">{roleLabel(d.role)}</span></dd>
         <dt>Connection</dt><dd>{d.is_this_device ? 'This device' : `${pathLabel(d)}${d.latency_ms != null ? ` · ${d.latency_ms} ms` : ''}`}</dd>
         <dt>Originals</dt><dd>{s.originals.toLocaleString('en')} · {bytes(s.original_bytes)}</dd>
         <dt>Previews and thumbnails</dt><dd>{bytes(s.other_bytes)}</dd>
         {#if act.text}<dt>Right now</dt><dd>{act.text}{act.detail ? ` · ${act.detail}` : ''}</dd>{/if}
       </dl>
       <div class="acts">
-        {#if !d.admin}<Button kind="ghost" block onclick={() => { detail = null; promoting = d; phrase = ''; }}>Make admin…</Button>{/if}
         <Button kind="ghost" block onclick={() => { detail = null; openRole(d); }}>Change what it does…</Button>
       </div>
       {#if !d.is_this_device}
         <div class="danger-card">
           <b>Remove from library</b>
           <span class="small muted">{d.name} loses access and stops syncing. Photos already on it stay there until someone deletes them. Everyone else keeps working.</span>
-          <Button kind="danger" block onclick={() => { detail = null; revoking = d; phrase = ''; }}>Remove {d.name}…</Button>
+          <Button kind="danger" block onclick={() => { detail = null; revoking = d; }}>Remove {d.name}…</Button>
         </div>
       {/if}
     </div>
@@ -278,44 +246,25 @@
 
 <AddDeviceSheet open={addOpen} onclose={() => (addOpen = false)} />
 
-<Sheet open={!!promoting} title="Make an admin" onclose={() => { promoting = null; phrase = ''; }} width={400}>
-  {#if promoting}
-    <div class="stack">
-      <p class="small">{promoting.is_this_device ? 'This device' : promoting.name} will be able to add devices, change roles and remove devices that are not admins, without the recovery phrase.</p>
-      <p class="small muted">A second admin means losing one device does not leave every change needing the phrase. The other devices are told.</p>
-      <textarea class="input" rows="3" placeholder="24-word recovery phrase" autocomplete="off" spellcheck="false" bind:value={phrase}></textarea>
-      <Button kind="primary" block disabled={busy || !phrase.trim()} onclick={makeAdmin}>{busy ? 'Saving…' : 'Make admin'}</Button>
-      <Button block onclick={() => { promoting = null; phrase = ''; }}>Cancel</Button>
-    </div>
-  {/if}
-</Sheet>
 
-<Sheet open={!!changing} title="Change role" onclose={() => { changing = null; phrase = ''; }} width={400}>
+<Sheet open={!!changing} title="Change role" onclose={() => { changing = null; }} width={400}>
   {#if changing}
     <div class="stack">
       <p class="small">What should {changing.is_this_device ? 'this device' : changing.name} do?</p>
       <Segmented bind:value={newRole} options={[{ value: 'companion', label: 'Companion' }, { value: 'keeper', label: 'Keeper' }, { value: 'viewer', label: 'Viewer' }]} />
       <p class="small muted">{roleHelp[newRole]}</p>
-      {#if !me?.admin}
-        <p class="small">This device is not an admin, so changing a role from here needs your recovery phrase.</p>
-        <textarea class="input" rows="3" placeholder="24-word recovery phrase" autocomplete="off" spellcheck="false" bind:value={phrase}></textarea>
-      {/if}
-      <Button kind="primary" block disabled={busy || newRole === changing.role || (!me?.admin && !phrase.trim())} onclick={changeRole}>{busy ? 'Saving…' : 'Save'}</Button>
-      <Button block onclick={() => { changing = null; phrase = ''; }}>Cancel</Button>
+      <Button kind="primary" block disabled={busy || newRole === changing.role} onclick={changeRole}>{busy ? 'Saving…' : 'Save'}</Button>
+      <Button block onclick={() => { changing = null; }}>Cancel</Button>
     </div>
   {/if}
 </Sheet>
 
-<Sheet open={!!revoking} title="Remove this device?" onclose={() => { revoking = null; phrase = ''; }} width={400}>
+<Sheet open={!!revoking} title="Remove this device?" onclose={() => { revoking = null; }} width={400}>
   {#if revoking}
     <div class="stack">
       <p class="small">{revoking.name} will lose access to the library. Photos already on it stay there until someone deletes them, but it can no longer sync. Everyone else keeps working without interruption.</p>
-      {#if needsPhrase}
-        <p class="small">{revoking.admin ? `${revoking.name} is an admin device, so removing it` : 'This device is not an admin, so removing a device from here'} needs your recovery phrase. That way a stolen admin device cannot remove you instead.</p>
-        <textarea class="input" rows="3" placeholder="24-word recovery phrase" autocomplete="off" spellcheck="false" bind:value={phrase}></textarea>
-      {/if}
-      <Button kind="danger" block disabled={needsPhrase && !phrase.trim()} onclick={revoke}>Remove {revoking.name}</Button>
-      <Button block onclick={() => { revoking = null; phrase = ''; }}>Cancel</Button>
+      <Button kind="danger" block disabled={busy} onclick={revoke}>Remove {revoking.name}</Button>
+      <Button block onclick={() => { revoking = null; }}>Cancel</Button>
     </div>
   {/if}
 </Sheet>
@@ -371,7 +320,7 @@
   .keeps b, .prow b { white-space: nowrap; }
   .keeps { display: grid; gap: 5px; }
   .menu-wrap { position: relative; }
-  .kebab { border: 0; background: none; color: var(--ink-2); font-size: 18px; width: 32px; height: 32px; border-radius: 8px; cursor: pointer; }
+  .kebab { border: 0; background: none; color: var(--ink-2); font-size: 18px; width: var(--tap); height: var(--tap); border-radius: 8px; cursor: pointer; }
   .kebab:hover { background: var(--surface-3); }
   .menu { position: absolute; right: 0; top: 36px; z-index: 5; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); padding: 5px; min-width: 170px; display: grid; }
   .menu button { text-align: left; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13.5px; padding: 8px 10px; border-radius: 7px; cursor: pointer; }

@@ -31,12 +31,14 @@
   let googleOpen = $state(false);
   let exportFrom = $state<'google' | 'icloud'>('google');
   let created = $state<CreatedLibrary | null>(null);
+  if (localStorage.getItem('setup') === '1') { app.setup = true; step = 'bring'; }
 
   async function create() {
     busy = true;
     try {
       created = await api.createLibrary(name.trim() || defaultName, role);
       app.setup = true;
+      localStorage.setItem('setup', '1');
       step = 'kit';
     } catch (e) {
       fail(e);
@@ -97,6 +99,7 @@
   }
   function finish() {
     app.setup = false;
+    localStorage.removeItem('setup');
   }
 
   async function answer(accept: boolean) {

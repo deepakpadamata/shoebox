@@ -213,9 +213,16 @@ async fn face(core: &Arc<AppCore>, id: &str, rect: &str) -> Result<Option<BlobBy
         return Ok(Some(done(bytes)));
     }
     let _cut = FACE_CUTS.acquire().await?;
-    let Some(photo) = Box::pin(serve(core, id, "preview", None)).await? else {
-        return Ok(None);
-    };
+    // Preview first; a missing preview (the S25 faces) falls back to the original, then the
+    // thumb, so a face never waits on a fetch the screen is not watching.
+    let mut photo = Box::pin(serve(core, id, "preview", None)).await?;
+    if photo.as_ref().is_none_or(|p| p.range.is_some()) {
+        photo = Box::pin(serve(core, id, "original", None)).await?;
+    }
+    if photo.as_ref().is_none_or(|p| p.range.is_some()) {
+        photo = Box::pin(serve(core, id, "thumb", None)).await?;
+    }
+    let Some(photo) = photo else { return Ok(None) };
     if photo.range.is_some() {
         // Larger than one unranged read: not a picture to cut faces from.
         return Ok(None);

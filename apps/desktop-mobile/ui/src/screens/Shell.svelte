@@ -137,7 +137,8 @@
         {#if n.id === 'favorites' && counts}<span class="n">{counts.favorites}</span>{/if}
       </a>
     {/each}
-    <a class="grp link" class:on={sec === 'albums'} href="#/albums">Albums</a>
+    <div class="grp-head"><a class="grp link" class:on={sec === 'albums'} href="#/albums">Albums</a>
+      <button class="plus" aria-label="New album" title="New album" onclick={() => (newAlbumOpen = true)}><Icon name="add" size={16} /></button></div>
     <div class="albums">
       {#each app.albums as a (a.id)}
         <a class="it" class:on={sec === 'album' && (param() === a.id || param() === a.sharedId)} href="#/album/{a.id}" title={a.name}>
@@ -146,7 +147,6 @@
           {#if a.unread > 0}<span class="badge" aria-label="{a.unread} new">{a.unread}</span>{/if}
         </a>
       {/each}
-      <button class="it new" onclick={() => (newAlbumOpen = true)}><span class="ni"><Icon name="add" size={18} /></span>New album</button>
     </div>
     <div class="foot">
       <StatusChip variant="row" onclick={() => go('backup')} />
@@ -170,14 +170,15 @@
     {:else if alert?.kind === 'phrase_replaced'}
       <div class="banners"><Banner tone="risk" icon="shield" action="Review" onaction={() => go('backup/devices')} ondismiss={() => api.dismissAlert(alert.device_id).catch(fail)}>Your library's <b>recovery phrase was replaced</b> on another device ({when(alert.at_ms)}). Your old phrase no longer works; get the new one from whoever replaced it. If nobody you know did, check Devices for devices you do not know.</Banner></div>
     {:else if alert}
-      <div class="banners"><Banner tone="risk" icon="shield" action="Review" onaction={() => go('backup/devices')} ondismiss={() => api.dismissAlert(alert.device_id).catch(fail)}><b>{alert.device_name}</b> became an admin of your library ({when(alert.at_ms)}). If that was not you, someone may have your recovery phrase: remove that device in Devices.</Banner></div>
+      <div class="banners"><Banner tone="risk" icon="shield" action="Review" onaction={() => go('backup/devices')} ondismiss={() => api.dismissAlert(alert.device_id).catch(fail)}><b>{alert.device_name}</b> joined your library ({when(alert.at_ms)}). If that was not you, someone may have your recovery phrase: remove that device in Devices.</Banner></div>
     {:else if app.state?.update}
       <div class="banners"><Banner tone="info" icon="download" action="Download" onaction={() => window.open(app.state!.update!.page, '_blank')} ondismiss={() => api.dismissUpdate().catch(fail)}><b>Shoebox {app.state.update.version}</b> is available. Download it and install it over this one: your library and settings stay.</Banner></div>
     {:else if app.archive?.state === 'stopped'}
       <div class="banners"><Banner tone="info" icon="download" action="Continue" onaction={() => (googleOpen = true)}>An import from Google Photos or iCloud did not finish. What it had done is kept.</Banner></div>
     {:else if line.banner && sec !== 'backup'}
       <div class="banners"><Banner tone={line.tone === 'risk' ? 'risk' : 'warn'} icon={line.tone === 'risk' ? 'warning' : 'pause'} action="View" onaction={() => go('backup')}>{line.long}</Banner></div>
-    {:else if app.state && !app.state.recovery_kit_saved && !kitDismissed}
+    {/if}
+    {#if app.state && !app.state.recovery_kit_saved && !kitDismissed && sec !== 'backup'}
       <div class="banners"><Banner tone="accent" icon="key" action="I saved it" onaction={() => (kitOpen = true)} ondismiss={() => (kitDismissed = true)}>Your recovery kit is the only way back if every device is lost. You have not confirmed saving it.</Banner></div>
     {/if}
 
@@ -233,7 +234,7 @@
 <Sheet open={!!recovery} title="Let this device in?" onclose={() => answerRecovery(false)} width={420}>
   {#if recovery}
     <div class="stack">
-      <p class="small">Someone is rejoining your library with your recovery phrase, through this device, as <b>{recovery.device_name}</b> ({recovery.role}). It would become an admin and see every photo.</p>
+      <p class="small">Someone is rejoining your library with your recovery phrase, through this device, as <b>{recovery.device_name}</b> ({recovery.role}). It would join your library and see every photo.</p>
       <p class="small muted">Only allow this if it is you, setting up a device right now. If it is not, your recovery phrase is known to someone else.</p>
       <Button kind="primary" block disabled={answering} onclick={() => answerRecovery(true)}>Allow</Button>
       <Button kind="danger" block disabled={answering} onclick={() => answerRecovery(false)}>Refuse</Button>
@@ -246,6 +247,10 @@
   .shell { display: flex; height: 100%; box-sizing: border-box; background: var(--surface); padding: var(--safe-top) env(safe-area-inset-right, 0px) var(--safe-bottom) env(safe-area-inset-left, 0px); }
   .sidebar { width: 220px; flex: none; min-height: 0; background: var(--surface-2); border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box; }
   .brand { font-weight: 700; font-size: 15px; padding: 4px 8px 8px; display: flex; align-items: center; gap: 8px; }
+  .grp-head { display: flex; align-items: center; justify-content: space-between; margin: 16px 0 6px; padding: 0 2px 0 8px; }
+  .grp-head .grp { margin: 0; }
+  .plus { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border: 0; border-radius: 7px; background: none; color: var(--ink-2); cursor: pointer; }
+  .plus:hover { background: var(--surface-3); color: var(--ink); }
   .grp { font-size: var(--t-xs); font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.05em; margin: 16px 8px 6px; }
   .it { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px; font-size: 13.5px; text-decoration: none; }
   .it:hover { background: var(--surface-3); }
@@ -258,7 +263,6 @@
   .it .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
   .it .pill { font-size: var(--t-xs); padding: 1px 6px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); font-weight: 600; flex: none; }
   .it .badge { min-width: 18px; padding: 0 5px; text-align: center; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: var(--t-xs); font-weight: 700; flex: none; }
-  .it.new { border: 0; background: none; font: inherit; font-size: 13.5px; color: var(--ink-2); cursor: pointer; width: 100%; text-align: left; }
   .foot { flex: none; margin-top: auto; padding: 10px 0 0; display: grid; gap: 2px; }
   .foot .device { padding: 8px 8px 0; }
   .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }

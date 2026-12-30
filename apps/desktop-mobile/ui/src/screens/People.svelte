@@ -15,8 +15,6 @@
   let naming = $state<PersonCard | null>(null);
   let name = $state('');
   let merging = $state<string[]>([]);
-  // Rename, Merge, Hide and This is me live behind ⋯ (or a long press), not under every face.
-  let acting = $state<PersonCard | null>(null);
   async function load() {
     try { list = await api.people(); } catch (e) { fail(e); }
   }
@@ -62,10 +60,15 @@
       <div class="grid">
         {#each list.people as p (p.id)}
           <div class="card-p" class:sel={merging.includes(p.id)}>
-            <button class="face" aria-label={p.name || 'Unnamed'} onclick={() => go(`person/${p.id}`)} oncontextmenu={(e) => { e.preventDefault(); acting = p; }}><FaceCrop face={p.cover} size={84} /></button>
+            <button class="face" aria-label={p.name || 'Unnamed'} onclick={() => go(`person/${p.id}`)} ><FaceCrop face={p.cover} size={84} /></button>
             <b class="small nm">{p.name || 'Unnamed'}{p.me ? ' (me)' : ''}</b>
             <span class="muted small">{plural(p.count, 'photo')}</span>
-            <button class="more" aria-label="Actions for {p.name || 'this person'}" onclick={() => (acting = p)}><Icon name="more" size={18} /></button>
+            <div class="iconrow">
+              <button class="ic" aria-label="{p.name ? 'Rename' : 'Add a name'}" title="{p.name ? 'Rename' : 'Add a name'}" onclick={() => { naming = p; name = p.name; }}><Icon name="edit" size={18} /></button>
+              <button class="ic" aria-label="Merge with another person" title="Merge" onclick={() => toggleMerge(p.id)}><Icon name="link" size={18} /></button>
+              <button class="ic" aria-label="This is me" title="This is me" onclick={() => { api.setMe(p.id).then(load).catch(fail); }}><Icon name="person" size={18} /></button>
+              <button class="ic" aria-label="Hide" title="Hide" onclick={() => { api.hidePerson(p.id, true).then(load).catch(fail); }}><Icon name="close" size={18} /></button>
+            </div>
           </div>
         {/each}
       </div>
@@ -75,9 +78,11 @@
       <div class="grid">
         {#each list.groups as g (g.id)}
           <div class="card-p">
-            <button class="face" aria-label="Unnamed person" onclick={() => go(`person/${g.id}`)} oncontextmenu={(e) => { e.preventDefault(); acting = g; }}><FaceCrop face={g.cover} size={84} /></button>
+            <button class="face" aria-label="Unnamed person" onclick={() => go(`person/${g.id}`)} ><FaceCrop face={g.cover} size={84} /></button>
             <span class="muted small">{plural(g.count, 'photo')}</span>
-            <button class="more" aria-label="Actions for this person" onclick={() => (acting = g)}><Icon name="more" size={18} /></button>
+            <div class="iconrow">
+              <button class="ic" aria-label="Add a name" title="Add a name" onclick={() => { naming = g; name = ''; }}><Icon name="edit" size={18} /></button>
+            </div>
           </div>
         {/each}
       </div>
@@ -88,19 +93,6 @@
   {/if}
 </div>
 
-<Sheet open={acting !== null} title={acting?.name || 'This person'} onclose={() => (acting = null)} width={340}>
-  {#if acting}
-    {@const p = acting}
-    <div class="menu">
-      <button onclick={() => { naming = p; name = p.name; acting = null; }}>{p.name ? 'Rename' : 'Add a name'}</button>
-      {#if !p.id.startsWith('group:')}
-        <button onclick={() => { toggleMerge(p.id); acting = null; }}>{merging.includes(p.id) ? 'Unselect for merge' : 'Merge with another person…'}</button>
-        <button onclick={async () => { await api.setMe(p.id); acting = null; await load(); }}>This is me</button>
-        <button onclick={async () => { await api.hidePerson(p.id, true); acting = null; await load(); }}>Hide</button>
-      {/if}
-    </div>
-  {/if}
-</Sheet>
 
 <Sheet open={naming !== null} title={naming?.name ? 'Rename' : 'Who is this?'} onclose={() => (naming = null)} width={380}>
   {#if naming}
@@ -125,12 +117,10 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; }
   @media (max-width: 720px) { .grid { grid-template-columns: repeat(3, 1fr); gap: 8px; } }
   .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .more { border: 0; background: none; color: var(--ink-2); cursor: pointer; width: var(--tap); height: 32px; display: grid; place-items: center; border-radius: 8px; }
-  .more:hover { background: var(--surface-2); }
-  .menu { display: grid; }
-  .menu button { text-align: left; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font: inherit; padding: 14px 4px; min-height: var(--tap); cursor: pointer; }
-  .menu button:first-child { border-top: 0; }
-  .card-p { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 6px; border-radius: 12px; }
+  .iconrow { display: flex; gap: 2px; justify-content: center; }
+  .ic { border: 0; background: none; color: var(--ink-2); cursor: pointer; width: var(--tap); height: var(--tap); display: grid; place-items: center; border-radius: 8px; }
+  .ic:hover { background: var(--surface-2); color: var(--ink); }
+          .card-p { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 6px; border-radius: 12px; }
   .card-p.sel { outline: 2px solid var(--accent); }
   .face { border: 0; padding: 0; background: none; cursor: pointer; border-radius: 50%; }
   .link { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; }

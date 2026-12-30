@@ -13,7 +13,7 @@
   onMount(start);
 </script>
 
-{#if section() === 'dev'}
+{#if import.meta.env.DEV && section() === 'dev'}
   <Components />
 {:else if app.loading}
   <div class="splash" role="status" aria-label="Opening your library">

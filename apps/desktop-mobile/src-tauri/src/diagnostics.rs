@@ -242,7 +242,7 @@ impl AppCore {
                 names.push(d.name.clone());
                 let _ = writeln!(
                     out,
-                    "  {} role={} online={} path={} latency_ms={} admin={} revoked={}{}",
+                    "  {} role={} online={} path={} latency_ms={} revoked={}{}",
                     short(&d.id),
                     d.role,
                     d.online,
@@ -250,7 +250,6 @@ impl AppCore {
                     d.latency_ms
                         .map(|l| l.to_string())
                         .unwrap_or_else(|| "-".into()),
-                    d.admin,
                     d.revoked,
                     if d.is_this_device {
                         " (this device)"

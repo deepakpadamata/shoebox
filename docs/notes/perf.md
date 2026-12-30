@@ -34,3 +34,10 @@ CI gates: `store-bench` budgets fail the build; `builds.yml` uploads
 same device, same 5,000-photo corpus, same network — bytes uploaded, time to
 first photo, 1 h battery, RAM at rest, disk overhead, offline search, bit-exact
 originals. See `docs/notes/scale-endurance.md` for the numbers.
+
+## Data-refresh verification (2026-12-30)
+- Timeline virtualised: `buildLayout`/`visibleRows` render only the scrolled
+  window (Library.svelte:143-144); `Tile` memoises `blobUrl`/`ensurePoster`.
+- Refresh debounced 400 ms (`store.svelte.ts`: counts/albums timers); screens
+  refetch on `app.version` bumps only, not on a poll.
+- Devices panel: activity 1.5 s, holdings 10 s, shared — unchanged.

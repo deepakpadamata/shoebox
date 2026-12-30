@@ -132,7 +132,8 @@
     </div>
   {:else if app.backup && app.backup.permission !== 'unavailable' && !app.backup.policy.enabled && tab === 'library'}
     <div class="banners"><Banner tone="info" icon="cloud" action="Turn on" onaction={() => go('settings')}>Back up your camera roll to your other devices.</Banner></div>
-  {:else if app.state && !app.state.recovery_kit_saved && !kitDismissed && tab === 'library'}
+  {/if}
+  {#if app.state && !app.state.recovery_kit_saved && !kitDismissed && tab === 'library'}
     <div class="banners"><Banner tone="accent" icon="key" action="I saved it" onaction={() => (kitOpen = true)} ondismiss={() => (kitDismissed = true)}>Confirm you saved your recovery kit.</Banner></div>
   {/if}
 
@@ -178,8 +179,8 @@
   .phone { display: flex; flex-direction: column; height: 100%; background: var(--surface); padding-top: var(--safe-top); }
   .navbar { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 6px 16px 10px; gap: 10px; }
   .navbar h2 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
-  .back { background: none; border: 0; color: var(--accent); font-size: 15px; padding: 0; cursor: pointer; }
-  .add-btn { width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; cursor: pointer; }
+  .back { background: none; border: 0; color: var(--accent); font-size: 15px; padding: 0 8px; min-height: var(--tap); display: inline-flex; align-items: center; cursor: pointer; }
+  .add-btn { width: var(--tap); height: var(--tap); border-radius: 50%; border: 0; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; cursor: pointer; }
   .add { display: flex; flex-direction: column; gap: 10px; }
   .choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
   .choice:disabled { opacity: .6; }

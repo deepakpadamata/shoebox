@@ -12,6 +12,10 @@ settingGroups:
     base:
       PRODUCT_NAME: Shoebox
       PRODUCT_BUNDLE_IDENTIFIER: org.shoebox.desktop
+      CODE_SIGN_IDENTITY: "-"
+      CODE_SIGN_STYLE: Manual
+      DEVELOPMENT_TEAM: ""
+      PROVISIONING_PROFILE_SPECIFIER: ""
 targetTemplates:
   app:
     type: application

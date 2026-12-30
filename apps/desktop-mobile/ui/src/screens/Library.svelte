@@ -3,7 +3,7 @@
   // The timeline (M3-06): photos grouped by day, virtualised so 100k photos scroll smoothly,
   // with multi-select and the actions of mockup 2b.
   import { onDestroy, untrack } from 'svelte';
-  import { api, type PageCursor, type PhotoPage, type PhotoSummary, type SearchPage } from '../lib/api';
+  import { api, type PageCursor, type PeopleList, type PhotoPage, type PhotoSummary, type SearchPage } from '../lib/api';
   import { tzOffset } from '../lib/search';
   import { dayLabel, monthLabel, plural } from '../lib/format';
   import { buildLayout, packedLabel, visibleRows } from '../lib/timeline';
@@ -35,6 +35,16 @@
     hidden?: boolean;
   }
   let { source, album, photo, query = '', onsearch, hidden = false }: Props = $props();
+  // 'This is me' lives here, once, on the person's own page — not on every card.
+  let personCard = $state<{ name: string; me: boolean } | null>(null);
+  let meConfirm = $state(false);
+  $effect(() => {
+    if (source !== 'person' || !photo) return;
+    api.people().then((l: PeopleList) => {
+      const c = [...l.people, ...l.groups].find((x) => x.id === photo);
+      personCard = c ? { name: c.name, me: c.me } : null;
+    }).catch(() => {});
+  });
   // Search results ranked by relevance have no day headers.
   let ranked = $state(false);
 
@@ -403,6 +413,12 @@
       <ProgressBar total={wantThumbs.length} segments={[{ value: wantThumbs.length - missingThumbs, tone: 'info' }]} label="Previews downloaded" />
     </div>
   {/if}
+  {#if source === 'person' && personCard && !personCard.me}
+    <div class="personbar">
+      <span class="small muted">{personCard.name || 'Unnamed person'} — {items.length} photos</span>
+      <Button size="sm" kind="ghost" onclick={() => (meConfirm = true)}>This is me…</Button>
+    </div>
+  {/if}
   <div class="body">
   <div class="scroller" id="timeline" class:railed={showRail} bind:this={scroller} bind:clientWidth={width} bind:clientHeight={viewport}
     onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
@@ -520,7 +536,14 @@
   </div>
 </Sheet>
 
-<Sheet open={confirmOpen} title="Delete {plural(selected.length, 'photo')}?" onclose={() => (confirmOpen = false)} width={400}>
+<Sheet open={meConfirm} title="This is you?" onclose={() => (meConfirm = false)} width={380}>
+    <div class="stack">
+      <p class="small">Faces will be grouped under you, and "me" shows on this person.</p>
+      <Button block onclick={async () => { await api.setMe(photo!); meConfirm = false; personCard = { name: personCard!.name, me: true }; }}>Yes, this is me</Button>
+      <Button block onclick={() => (meConfirm = false)}>Cancel</Button>
+    </div>
+  </Sheet>
+  <Sheet open={confirmOpen} title="Delete {plural(selected.length, 'photo')}?" onclose={() => (confirmOpen = false)} width={400}>
   <div class="stack">
     <p>{selected.length === 1 ? 'This photo' : `These ${selected.length.toLocaleString('en')} photos`} will be deleted from {deviceWords}. {selected.length === 1 ? 'It stays' : 'They stay'} in Recently Deleted for 30 days, then {selected.length === 1 ? 'goes' : 'go'} for good.</p>
     <Button kind="danger" block onclick={() => { confirmOpen = false; removeSelected(); }}>Delete {plural(selected.length, 'photo')}</Button>
@@ -556,6 +579,8 @@
 </Sheet>
 
 <style>
+  .personbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .stack { display: flex; flex-direction: column; gap: 12px; }
   .wrap { height: 100%; display: flex; flex-direction: column; min-height: 0; }
   .selbar { position: absolute; left: 12px; right: 12px; top: 8px; z-index: 6; display: flex; align-items: center; gap: 2px;
     padding: 4px 8px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }

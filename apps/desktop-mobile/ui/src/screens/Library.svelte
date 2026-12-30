@@ -21,6 +21,7 @@
   import ShareSheet from '../components/ShareSheet.svelte';
   import FreeUpSheet from '../components/FreeUpSheet.svelte';
   import Viewer from './Viewer.svelte';
+  import FaceCrop from '../components/FaceCrop.svelte';
 
   interface Props {
     source: 'all' | 'favorites' | 'album' | 'search' | 'similar' | 'person';
@@ -573,7 +574,11 @@
     <div class="stack">
       <p class="small">Merge {personCard?.name || 'this person'} into another person. Their photos stay.</p>
       {#each others as o (o.id)}
-        <Button block onclick={async () => { await api.mergePeople(photo!, o.id); mergeOpen = false; }}>Merge into {o.name || 'Unnamed'}</Button>
+        <button class="mergeopt" onclick={async () => { await api.mergePeople(photo!, o.id); mergeOpen = false; }}>
+          <FaceCrop face={o.cover} size={44} />
+          <span>{o.name || 'Unnamed'}</span>
+          <span class="muted small">{plural(o.count, 'photo')}</span>
+        </button>
       {/each}
     </div>
   </Sheet>
@@ -623,6 +628,8 @@
   .personbar { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .ptitle { font-size: var(--t-lg); margin: 0; }
   .pactions { display: flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
+  .mergeopt { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 10px; border: 0; border-radius: 12px; background: var(--surface-2); color: var(--ink); font: inherit; cursor: pointer; text-align: left; }
+  .mergeopt:hover { background: var(--surface-3); }
   .input { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); padding: 0 12px; color: var(--ink); font: inherit; width: 100%; box-sizing: border-box; }
   .stack { display: flex; flex-direction: column; gap: 12px; }
   .wrap { height: 100%; display: flex; flex-direction: column; min-height: 0; }

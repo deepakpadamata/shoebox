@@ -213,14 +213,19 @@ async fn face(core: &Arc<AppCore>, id: &str, rect: &str) -> Result<Option<BlobBy
         return Ok(Some(done(bytes)));
     }
     let _cut = FACE_CUTS.acquire().await?;
-    // Preview first; a missing preview (the S25 faces) falls back to the original, then the
-    // thumb, so a face never waits on a fetch the screen is not watching.
-    let mut photo = Box::pin(serve(core, id, "preview", None)).await?;
-    if photo.as_ref().is_none_or(|p| p.range.is_some()) {
-        photo = Box::pin(serve(core, id, "original", None)).await?;
-    }
-    if photo.as_ref().is_none_or(|p| p.range.is_some()) {
-        photo = Box::pin(serve(core, id, "thumb", None)).await?;
+    // A video cover only ever has a poster: decoding video bytes as a picture fails.
+    // Otherwise preview first; a missing preview (the S25 faces) falls back to the
+    // original, then the thumb, so a face never waits on a fetch the screen watches.
+    let rec = core.record(&hex::decode(id).ok().and_then(|b| b.try_into().ok().map(Blake3Hash)).ok_or_else(|| anyhow!("not a photo id"))?).await?;
+    let kinds: &[&str] = if rec.as_ref().is_some_and(|r| r.original.mime.starts_with("video/")) {
+        &["thumb"]
+    } else {
+        &["preview", "original", "thumb"]
+    };
+    let mut photo = None;
+    for kind in kinds {
+        photo = Box::pin(serve(core, id, kind, None)).await?;
+        if photo.as_ref().is_some_and(|p| p.range.is_none()) { break; }
     }
     let Some(photo) = photo else { return Ok(None) };
     if photo.range.is_some() {

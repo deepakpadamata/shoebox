@@ -15,6 +15,7 @@
   let naming = $state<PersonCard | null>(null);
   let name = $state('');
   let merging = $state<string[]>([]);
+  let hiding = $state<PersonCard | null>(null);
   async function load() {
     try { list = await api.people(); } catch (e) { fail(e); }
   }
@@ -66,8 +67,7 @@
             <div class="iconrow">
               <button class="ic" aria-label="{p.name ? 'Rename' : 'Add a name'}" title="{p.name ? 'Rename' : 'Add a name'}" onclick={() => { naming = p; name = p.name; }}><Icon name="edit" size={18} /></button>
               <button class="ic" aria-label="Merge with another person" title="Merge" onclick={() => toggleMerge(p.id)}><Icon name="link" size={18} /></button>
-              <button class="ic" aria-label="This is me" title="This is me" onclick={() => { api.setMe(p.id).then(load).catch(fail); }}><Icon name="person" size={18} /></button>
-              <button class="ic" aria-label="Hide" title="Hide" onclick={() => { api.hidePerson(p.id, true).then(load).catch(fail); }}><Icon name="close" size={18} /></button>
+              <button class="ic" aria-label="Hide" title="Hide" onclick={() => (hiding = p)}><Icon name="close" size={18} /></button>
             </div>
           </div>
         {/each}
@@ -93,6 +93,16 @@
   {/if}
 </div>
 
+
+<Sheet open={hiding !== null} title="Hide this person?" onclose={() => (hiding = null)} width={380}>
+  {#if hiding}
+    <div class="stack">
+      <p class="small">{hiding.name || 'This person'} will leave People. Their photos stay in your library.</p>
+      <Button kind="danger" block onclick={async () => { await api.hidePerson(hiding!.id, true); hiding = null; toast('Hidden'); load(); }}>Hide</Button>
+      <Button block onclick={() => (hiding = null)}>Keep</Button>
+    </div>
+  {/if}
+</Sheet>
 
 <Sheet open={naming !== null} title={naming?.name ? 'Rename' : 'Who is this?'} onclose={() => (naming = null)} width={380}>
   {#if naming}

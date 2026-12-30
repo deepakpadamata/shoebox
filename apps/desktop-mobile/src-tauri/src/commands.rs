@@ -98,6 +98,7 @@ pub const COMMANDS: &[&str] = &[
     "set_redundancy_target",
     "set_keep_rules",
     "set_relay",
+    "set_viewer",
     "rename_device",
     "watch_folder",
     "export_library",
@@ -393,6 +394,10 @@ pub async fn dispatch(core: &Arc<AppCore>, cmd: &str, args: Value) -> Result<Val
         }
         "set_relay" => {
             core.set_relay(&arg::<String>(&args, "relay")?).await?;
+            Ok(json!({}))
+        }
+        "set_viewer" => {
+            core.set_viewer(&arg::<String>(&args, "url")?).await?;
             Ok(json!({}))
         }
         "rename_device" => {

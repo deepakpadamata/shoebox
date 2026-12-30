@@ -85,5 +85,4 @@ pub use web_live::LiveReport;
 pub use web_share::{
     CloudBackupReport, CloudPolicy, CloudRegistration, CloudRestoreReport, RefreshReport, WebShare,
     WebShareOptions, CLOUD_FULL_SIZE_MAX_DAYS, CLOUD_REGISTERED_KEY, CLOUD_SECRET_KEY,
-    CLOUD_URL_KEY, LIVE_MAX_DAYS,
-};
+    CLOUD_URL_KEY, LIVE_MAX_DAYS, DEFAULT_VIEWER_URL};

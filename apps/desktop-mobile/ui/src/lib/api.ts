@@ -236,6 +236,7 @@ export const api = {
   setKeepRules: (recent_days: number, favorites: boolean) => call<{}>('set_keep_rules', { recent_days, favorites }),
   setRedundancyTarget: (copies: number) => call<{}>('set_redundancy_target', { copies }),
   setRelay: (relay: string) => call<{}>('set_relay', { relay }),
+  setViewer: (viewer: string) => call<{}>('set_viewer', { url: viewer }),
   renameDevice: (name: string) => call<{}>('rename_device', { name }),
   setAlbumCover: (album: string, photo: string) => call<{}>('set_album_cover', { album, photo }),
   renameAlbum: (album: string, name: string) => call<{}>('rename_album', { album, name }),

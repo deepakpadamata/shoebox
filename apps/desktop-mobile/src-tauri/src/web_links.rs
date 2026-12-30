@@ -189,22 +189,12 @@ impl AppCore {
         }
         let ln = self.ln().await?;
         let expires_ms = days.map(|d| (now_ms() + u64::from(d) * 86_400_000) as i64);
-        let options = WebShareOptions {
-            full_size,
-            expires_ms,
-        };
+        let _ = (full_size, live);
+        let options = WebShareOptions { full_size: true, expires_ms };
         let album = album_id(album)?;
-        if live {
-            let share = ln.create_live_share(&album, options).await?;
-            let text = ln.live_share_link(&share).await?;
-            return Self::web_link_info(&share, text, false, Some(true));
-        }
-        let share = ln.create_web_share(&album, options).await?;
-        let base = ln
-            .cloud_url()
-            .await?
-            .ok_or_else(|| anyhow!("no cloud address is set"))?;
-        Self::web_link_info(&share, share.link(&base), false, None)
+        let share = ln.create_live_share(&album, options).await?;
+        let text = ln.live_share_link(&share).await?;
+        Self::web_link_info(&share, text, false, Some(true))
     }
 
     /// Change the options of a link that exists, keeping its address.
@@ -221,7 +211,7 @@ impl AppCore {
         let ln = self.ln().await?;
         let (album, share) = (album_id(album)?, share_id(share)?);
         let options = WebShareOptions {
-            full_size,
+            full_size: true,
             expires_ms: days.map(|d| (now_ms() + u64::from(d) * 86_400_000) as i64),
         };
         if ln
@@ -269,7 +259,7 @@ impl AppCore {
                 .create_live_share(
                     &album,
                     WebShareOptions {
-                        full_size: old.full_size,
+                        full_size: true,
                         expires_ms: old.expires_ms,
                     },
                 )
@@ -293,7 +283,7 @@ impl AppCore {
         if let Some(first) = r.failed.first() {
             return Err(anyhow!("{first}"));
         }
-        let live = ln.sync_live_shares(false).await?;
+        let live = ln.sync_live_shares(true).await?; // adopt other devices' Live shares
         if let Some(first) = live.failed.first() {
             return Err(anyhow!("{first}"));
         }

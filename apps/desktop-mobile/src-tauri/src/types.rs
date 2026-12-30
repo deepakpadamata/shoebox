@@ -693,6 +693,8 @@ ts_type! {
         pub redundancy_target: u32,
         /// `default`, `off` or a custom relay URL.
         pub relay: String,
+        /// Viewer/service root, e.g. https://shoebox.dpkp.dev.
+        pub viewer: String,
         pub watched_folders: Vec<String>,
         pub role: String,
         /// Look for a newer release now and then.

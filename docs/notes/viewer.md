@@ -4,6 +4,21 @@ Cloud keeper is out of scope: nothing is stored in the cloud. The viewer
 is the only cloud-adjacent thing left, and it is a read-only window on one
 album.
 
+## Serving: Live only, highest quality (2026-12-31)
+
+- **No "keep online"**: the Cloud (kept-online) option is removed from the
+  share sheet. Links are Live only, served from your devices.
+- **No "allow full-size" toggle**: downloads always take the highest
+  quality on the serving device: `item.original ?? item.preview` in
+  `viewer.js`. Phone has originals, Mac has previews → a viewer sees
+  **previews** (thumbs/previews are staged per photo, skipped only if
+  neither is on the serving device), and download takes the preview.
+- **Share on phone, go offline, Mac online**: yes, if the Mac adopts the
+  link. `create_live_share` records up to 4 servers; `sync_live_shares(true)`
+  (now also on Refresh, and on the keeper's `web serve`) seals the album on
+  the Mac, which then answers for the same link. Until it refreshes, only
+  the phone serves.
+
 ## One album at a time: yes
 
 - A link is one `WebShare` for one `AlbumId`: `create_web_share` /

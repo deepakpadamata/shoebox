@@ -34,6 +34,8 @@ pub use cloud_keeper::{CloudBackupReport, CloudPolicy, CloudRestoreReport, CLOUD
 
 pub const CLOUD_SECRET_KEY: &str = "cloud-secret";
 pub const CLOUD_URL_KEY: &str = "cloud-url";
+/// Hard-set viewer/service root: a library with no saved address uses this.
+pub const DEFAULT_VIEWER_URL: &str = "https://shoebox.dpkp.dev";
 /// The service address this library registered with (W1-10); another address means registering again.
 pub const CLOUD_REGISTERED_KEY: &str = "cloud-registered";
 
@@ -457,7 +459,9 @@ impl<L: LibraryStore> LibraryNode<L> {
             .store()
             .setting(CLOUD_URL_KEY)
             .await?
-            .and_then(|b| String::from_utf8(b).ok()))
+            .and_then(|b| String::from_utf8(b).ok())
+            .filter(|u| !u.trim().is_empty())
+            .or_else(|| Some(DEFAULT_VIEWER_URL.to_string())))
     }
 
     /// Has this library registered with the service at its current address?

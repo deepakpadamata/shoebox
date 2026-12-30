@@ -42,5 +42,6 @@ LIBRARIES = ""
 # Empty, Live links cannot open.
 CSP_CONNECT = "https://*.iroh.link wss://*.iroh.link https://*.iroh.link. wss://*.iroh.link."
 
-# Serve it on your own domain (otherwise it is at https://shoebox.<your subdomain>.workers.dev):
-# routes = [{ pattern = "view.example.org", custom_domain = true }]
+# Hard-set root (2026-12-31): the service and viewer live at https://shoebox.dpkp.dev/ (the site worker
+# also claims the root; deploy the cloud worker after the site so /a, /v1/, /s/, /report/ win).
+routes = [{ pattern = "shoebox.dpkp.dev", custom_domain = true }]

@@ -2941,6 +2941,10 @@ impl AppCore {
                 f.role.clone().unwrap_or_else(|| "keeper".into()),
             )
         };
+        let viewer = match self.ln().await {
+            Ok(ln) => ln.cloud_url().await.unwrap_or(None).unwrap_or_else(|| shoebox_node::DEFAULT_VIEWER_URL.to_string()),
+            Err(_) => shoebox_node::DEFAULT_VIEWER_URL.to_string(),
+        };
         let target = match self.library.read().await.as_ref() {
             Some(ln) => ln.redundancy_target().await? as u32,
             None => shoebox_node::DEFAULT_REDUNDANCY as u32,
@@ -2949,6 +2953,7 @@ impl AppCore {
             device_name: name,
             redundancy_target: target,
             relay,
+            viewer,
             watched_folders: cfg
                 .watched_folders
                 .iter()
@@ -2990,6 +2995,16 @@ impl AppCore {
         }
         self.file.lock().unwrap().relay = Some(relay.to_string());
         self.save()
+    }
+
+    /// Viewer root (the web-link service). Stored on the library; applies to new links.
+    pub async fn set_viewer(&self, url: &str) -> Result<()> {
+        let url = url.trim().trim_end_matches('/');
+        ensure!(
+            url.starts_with("https://") || url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost"),
+            "the viewer address must start with https://"
+        );
+        self.ln().await?.set_cloud_url(url).await
     }
 
     pub async fn rename_device(&self, name: &str) -> Result<()> {

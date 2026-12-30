@@ -16,6 +16,7 @@
   let target = $state('2');
   let relay = $state('default');
   let customRelay = $state('');
+  let viewer = $state('https://shoebox.dpkp.dev');
   let rebuilding = $state(false);
   onMount(() => {
     loadSettings().then(() => {
@@ -24,6 +25,7 @@
       target = String(s.redundancy_target);
       relay = s.relay === 'default' || s.relay === 'off' ? s.relay : 'custom';
       customRelay = relay === 'custom' ? s.relay : '';
+      viewer = s.viewer || 'https://shoebox.dpkp.dev';
     });
   });
   const s = $derived(cfg.s);
@@ -96,6 +98,11 @@
       <Button size="sm" disabled={!customRelay.trim()} onclick={() => save(() => api.setRelay(customRelay), 'Saved. Restart to apply.')}>Save</Button>
     </div>
   {/if}
+  <p class="small muted" style="margin:0">Web links open on this viewer page (default: shoebox.dpkp.dev). Live links are served from your devices; the page itself holds nothing.</p>
+  <div class="row-flex">
+    <input class="input grow" placeholder="https://shoebox.dpkp.dev" bind:value={viewer} />
+    <Button size="sm" disabled={!viewer.trim()} onclick={() => save(() => api.setViewer(viewer), 'Saved')}>Save</Button>
+  </div>
 </div>
 
 <div class="set-section">Search index</div>

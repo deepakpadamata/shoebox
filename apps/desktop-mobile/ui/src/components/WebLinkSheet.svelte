@@ -8,7 +8,6 @@
   import { fail, toast } from '../lib/store.svelte';
   import Sheet from './Sheet.svelte';
   import Button from './Button.svelte';
-  import Toggle from './Toggle.svelte';
   import QR from './QR.svelte';
 
   interface Props { open: boolean; album: string; onclose: () => void }
@@ -16,10 +15,11 @@
 
   let info = $state<WebLinksInfo | null>(null);
   let check = $state<WebLinkCheck | null>(null);
-  // The options as the person has set them; they start from the link and only change it when applied.
-  let live = $state(false);
-  let fullSize = $state(false);
-  let expiry = $state('never');
+  // Live only, full-size always: the link is served from your devices and downloads take the
+  // highest quality on the serving device (original if it has one, else the preview).
+  const live = true;
+  const fullSize = true;
+  let expiry = $state('90');
   let busy = $state('');
   let url = $state('');
   let phrase = $state('');
@@ -29,17 +29,16 @@
   let started = $state(false);
   let stepNo = $state(0);
 
-  const DAYS: Record<string, number | null> = { never: null, current: null, '7': 7, '30': 30, '90': 90 };
+  const DAYS: Record<string, number | null> = { current: null, '7': 7, '30': 30, '90': 90 };
 
   // The newest link is the album's link; older ones (made before there was just one) are listed under it.
   const link = $derived<WebLinkInfo | null>(info && info.links.length ? [...info.links].sort((a, b) => b.created_at - a.created_at)[0] : null);
   const older = $derived<WebLinkInfo[]>(info && link ? info.links.filter((l) => l.share_id !== link.share_id) : []);
-  const ready = $derived(!!info && info.enabled && !!info.url && info.registered);
-  const changed = $derived(!!link && (live !== link.live || fullSize !== link.full_size || (link.expires_at ? expiry !== 'current' : expiry !== 'never')));
-  const newAddress = $derived(!!link && live !== link.live);
-  // How long a link may run: kept online with full-size downloads, 30 days; from my devices, 90; otherwise until
-  // it is stopped. The library refuses anything longer.
-  const maxDays = $derived<number | null>(live ? 90 : fullSize ? 30 : null);
+  const ready = $derived(!!info && !!info.url);
+  const changed = $derived(!!link && (link.expires_at ? expiry !== 'current' : expiry !== '90'));
+  const newAddress = $derived(false);
+  // Live links run at most 90 days; the library refuses anything longer.
+  const maxDays: number | null = 90;
   const keepsCurrent = $derived(!!link?.expires_at && (maxDays === null || link.expires_at - Date.now() <= maxDays * 86_400_000));
 
   // After a change of kind, an end date the new kind does not allow becomes the longest one it does.
@@ -50,9 +49,7 @@
   }
 
   function adopt(l: WebLinkInfo | null) {
-    live = l?.live ?? false;
-    fullSize = l?.full_size ?? false;
-    expiry = l?.expires_at ? 'current' : 'never';
+    expiry = l?.expires_at ? 'current' : '90';
   }
 
   async function load(keepOptions = false) {
@@ -94,7 +91,7 @@
   async function make() {
     busy = 'make';
     try {
-      await api.webLinkCreate(album, fullSize, DAYS[expiry] ?? null, live);
+      await api.webLinkCreate(album, true, DAYS[expiry] ?? null, true);
       await load();
     } catch (e) { fail(e); } finally { busy = ''; }
   }
@@ -107,13 +104,13 @@
     try {
       const days = expiry === 'current' ? undefined : (DAYS[expiry] ?? null);
       if (newAddress) {
-        await api.webLinkCreate(album, fullSize, days ?? null, live);
+        await api.webLinkCreate(album, true, days ?? null, true);
         await api.webLinkRevoke(album, link.share_id);
         toast('This is a new link; the old one stopped');
       } else {
         // Keeping the current end date: send it back as the days that are left.
         const left = expiry === 'current' && link.expires_at ? Math.max(1, Math.ceil((link.expires_at - Date.now()) / 86_400_000)) : (days ?? null);
-        await api.webLinkUpdate(album, link.share_id, fullSize, left);
+        await api.webLinkUpdate(album, link.share_id, true, left);
         toast('The link was updated');
       }
       await load();
@@ -212,31 +209,22 @@
         <p>Anyone with the link sees this album in a browser, with nothing installed.</p>
       {/if}
 
-      <div class="choice" role="radiogroup" aria-label="Where the photos are kept">
-        <label class:on={!live}><input type="radio" name="where" checked={!live} disabled={busy !== ''} onchange={() => { live = false; fit(); }} /><b>Kept online</b><span class="small muted">Works even when all your devices are off. Uses storage with the service.</span></label>
-        <label class:on={live}><input type="radio" name="where" checked={live} disabled={busy !== ''} onchange={() => { live = true; fit(); }} /><b>From my devices</b><span class="small muted">Free, and nothing is stored online, but it works only while a device of yours is on.</span></label>
-      </div>
-      <div class="row-flex"><span class="grow">Allow full-size downloads</span><Toggle checked={fullSize} label="Allow full-size downloads" onchange={(v) => { fullSize = v; fit(); void loadCheck(); autoApply(); }} /></div>
+      <p class="small muted">From your devices, highest quality available: an original where a serving device has one, the preview elsewhere. Works while any of your devices is online.</p>
       <label class="row-flex">Link works for
         <select class="input grow" value={expiry} disabled={busy !== ''} onchange={(e) => { expiry = e.currentTarget.value; autoApply(); }}>
           {#if link?.expires_at && keepsCurrent}<option value="current">Until {dateTime(link.expires_at)}</option>{/if}
-          {#if maxDays === null}<option value="never">As long as I keep it</option>{/if}
           <option value="7">7 days from now</option>
           <option value="30">30 days from now</option>
-          {#if maxDays === null || maxDays >= 90}<option value="90">90 days from now</option>{/if}
+          <option value="90">90 days from now</option>
         </select>
       </label>
       {#if maxDays !== null}
-        <p class="small muted">{live ? 'A link from your devices' : 'A link kept online with full-size downloads'} works for at most {maxDays} days. You can make a new one when it ends.</p>
+        <p class="small muted">A link from your devices works for at most 90 days. You can make a new one when it ends.</p>
       {/if}
 
       {#if check && (!link || changed)}
         <p class="small muted">
-          {#if live}
-            This keeps an encrypted copy of up to <b>{bytes(check.bytes)}</b> for {plural(check.photos, 'photo')}{check.videos ? ` and ${plural(check.videos, 'video')}` : ''} on this device and serves it to people with the link while the device is online. Nothing is uploaded.
-          {:else}
-            This uploads up to <b>{bytes(check.bytes)}</b> for {plural(check.photos, 'photo')}{check.videos ? ` and ${plural(check.videos, 'video')}` : ''}, encrypted, to {info.url}. Only people with the link can see them, and nothing is sent until you tap the button.
-          {/if}
+          This keeps an encrypted copy of up to <b>{bytes(check.bytes)}</b> for {plural(check.photos, 'photo')}{check.videos ? ` and ${plural(check.videos, 'video')}` : ''} on this device and serves it to people with the link while a device is online. Nothing is uploaded.
           {#if fullSize && check.with_location}
             The location is removed from {plural(check.with_location - check.unremovable, 'full-size photo')}{check.unremovable ? `; ${plural(check.unremovable, 'photo')} in a format that cannot be cleaned (such as HEIC) will be left out at full size` : ''}.
           {/if}
@@ -244,7 +232,7 @@
       {/if}
 
       {#if !link}
-        <Button kind="primary" block disabled={busy !== '' || (check !== null && check.photos + check.videos === 0)} onclick={make}>{busy === 'make' ? (live ? 'Preparing…' : 'Uploading…') : 'Make a link'}</Button>
+        <Button kind="primary" block disabled={busy !== '' || (check !== null && check.photos + check.videos === 0)} onclick={make}>{busy === 'make' ? 'Preparing…' : 'Make a link'}</Button>
       {:else if newAddress}
         <p class="small muted">Changing where the photos are kept makes a new link. The one above stops working, so anyone who has it needs the new one.</p>
         <Button kind="primary" block disabled={busy !== ''} onclick={apply}>{busy === 'apply' ? 'Making the new link…' : 'Make the new link'}</Button>

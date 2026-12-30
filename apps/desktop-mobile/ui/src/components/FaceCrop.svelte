@@ -5,10 +5,13 @@
 
   let { face, size = 96, round = true }: { face: FaceOut; size?: number; round?: boolean } = $props();
   const src = $derived(blobUrl(face.photo, `face:${face.rect.map((v) => v.toFixed(4)).join(',')}` as BlobKind));
+  const fallback = $derived(blobUrl(face.photo, 'thumb' as BlobKind));
+  let shown = $state(0);
+  $effect(() => { shown = 0; });
 </script>
 
 <span class="crop" class:round style="width:{size}px;height:{size}px">
-  <img {src} alt="" loading="lazy" />
+  <img src={shown ? fallback : src} alt="" loading="lazy" onerror={() => (shown = 1)} />
 </span>
 
 <style>

@@ -68,6 +68,7 @@ impl AppCore {
                 on,
                 people: vec![],
                 groups: vec![],
+                hidden: vec![],
             });
         }
         let v = self.view().await?;
@@ -108,10 +109,11 @@ impl AppCore {
                 _ => {}
             }
         }
+        let hidden: Vec<_> = people.iter().filter(|p| p.hidden).cloned().collect();
         people.retain(|p| !p.hidden);
         people.sort_by(|a, b| b.count.cmp(&a.count).then(a.name.cmp(&b.name)));
         groups.sort_by_key(|g| std::cmp::Reverse(g.count));
-        Ok(PeopleList { on, people, groups })
+        Ok(PeopleList { on, people, groups, hidden })
     }
 
     fn who_of(id: &str) -> Result<Who> {

@@ -87,6 +87,20 @@
         {/each}
       </div>
     {/if}
+    {#if list.hidden.length}
+      <div class="section">Hidden</div>
+      <div class="grid">
+        {#each list.hidden as h (h.id)}
+          <div class="card-p">
+            <button class="face" aria-label={h.name || 'Hidden person'} onclick={() => go(`person/${h.id}`)}><FaceCrop face={h.cover} size={72} /></button>
+            <b class="small nm">{h.name || 'Unnamed'}</b>
+            <div class="iconrow">
+              <button class="ic" aria-label="Unhide" title="Unhide" onclick={async () => { await api.hidePerson(h.id, false); toast('Back in People'); load(); }}><Icon name="check" size={18} /></button>
+            </div>
+          </div>
+        {/each}
+      </div>
+    {/if}
     {#if !list.people.length && !list.groups.length}
       <div class="empty"><b>No people yet</b><span class="muted small">Faces show up here once a device has looked through your photos.</span></div>
     {/if}
@@ -108,7 +122,7 @@
   {#if naming}
     <div class="stack">
       <FaceCrop face={naming.cover} size={120} />
-      <input class="input" placeholder="Name" bind:value={name} onkeydown={(e) => e.key === 'Enter' && saveName()} />
+      <input class="input" placeholder="Name" aria-label="Name" autofocus bind:value={name} onkeydown={(e) => e.key === 'Enter' && saveName()} />
       <div class="row-flex">
         <Button disabled={!name.trim()} onclick={saveName}>Save</Button>
         {#if !naming.id.startsWith('group:')}
@@ -121,21 +135,23 @@
 </Sheet>
 
 <style>
-  .people { padding: 16px; overflow: auto; height: 100%; }
+  .people { padding: 12px; overflow: auto; height: 100%; overflow-x: hidden; box-sizing: border-box; }
   .intro { margin: 0 0 8px; }
   .section { font-size: var(--t-sm); font-weight: 700; color: var(--ink-3); text-transform: uppercase; letter-spacing: .05em; margin: 16px 0 8px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; }
-  @media (max-width: 720px) { .grid { grid-template-columns: repeat(3, 1fr); gap: 8px; } }
+  @media (max-width: 720px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } .face { max-width: 100%; } }
   .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .iconrow { display: flex; gap: 2px; justify-content: center; }
-  .ic { border: 0; background: none; color: var(--ink-2); cursor: pointer; width: var(--tap); height: var(--tap); display: grid; place-items: center; border-radius: 8px; }
+  .iconrow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; width: 100%; box-sizing: border-box; }
+  .ic { border: 0; background: none; color: var(--ink-2); cursor: pointer; width: 100%; height: 44px; min-width: 0; box-sizing: border-box; display: grid; place-items: center; border-radius: 8px; }
   .ic:hover { background: var(--surface-2); color: var(--ink); }
-          .card-p { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 6px; border-radius: 12px; }
+          .card-p { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 6px; border-radius: 12px; min-width: 0; box-sizing: border-box; }
   .card-p.sel { outline: 2px solid var(--accent); }
   .face { border: 0; padding: 0; background: none; cursor: pointer; border-radius: 50%; }
   .link { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; }
   .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
   .empty { display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; padding: 48px 16px; text-align: center; }
   .stack { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+  .input { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); padding: 0 12px; color: var(--ink); font: inherit; width: 100%; box-sizing: border-box; }
+  .input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
   .row-flex { display: flex; gap: 8px; flex-wrap: wrap; }
 </style>

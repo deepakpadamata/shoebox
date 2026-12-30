@@ -9,4 +9,4 @@ on: boolean, people: Array<PersonCard>,
 /**
  * Unnamed groups with enough faces to show.
  */
-groups: Array<PersonCard>, };
+groups: Array<PersonCard>, hidden: Array<PersonCard>, };

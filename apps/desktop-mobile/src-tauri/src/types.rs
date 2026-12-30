@@ -267,6 +267,7 @@ ts_type! {
         pub people: Vec<PersonCard>,
         /// Unnamed groups with enough faces to show.
         pub groups: Vec<PersonCard>,
+        pub hidden: Vec<PersonCard>,
     }
 }
 

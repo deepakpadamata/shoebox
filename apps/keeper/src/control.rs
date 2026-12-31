@@ -316,7 +316,7 @@ async fn add_device(
     let mut events = shared.node.events();
     let ticket = ln.start_pairing(role, ADD_DEVICE_TTL, decide).await.map_err(|e| {
         if format!("{e:#}").contains("admin") {
-            anyhow!("only an admin device can add devices; make this keeper an admin first: shoebox-keeper devices make-admin <this keeper>")
+            anyhow!("this keeper cannot add devices yet")
         } else {
             e
         }

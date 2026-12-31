@@ -39,6 +39,7 @@ tauri-app = [
     "dep:rfd",
     "dep:tauri-plugin-notification",
     "dep:tauri-plugin-barcode-scanner",
+    "dep:tauri-plugin-deep-link",
     "dep:objc2",
     "dep:objc2-app-kit",
     "dep:objc2-foundation",

@@ -17,6 +17,7 @@ name = "shoebox-keeper"
 path = "src/main.rs"
 
 [dependencies]
+qrcode = { version = "0.14", default-features = false }
 shoebox-core.workspace = true
 shoebox-perf.workspace = true
 shoebox-node.workspace = true

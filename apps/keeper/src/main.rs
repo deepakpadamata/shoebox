@@ -514,8 +514,16 @@ async fn main() -> Result<()> {
                         .add_device(
                             &role,
                             |ticket, secs| {
+                                if let Ok(qr) = qrcode::QrCode::new(format!("https://shoebox.dpkp.dev/pair?ticket={ticket}")) {
+                                    println!(
+                                        "Scan this with the new device (\"Add this device to an existing library\"):\n\n{}",
+                                        qr.render::<qrcode::render::unicode::Dense1x2>()
+                                            .quiet_zone(true)
+                                            .build()
+                                    );
+                                }
                                 println!(
-                                    "Paste this into the new device (\"Add this device to an existing library\"). It works once, for {} minutes:\n\n{ticket}\n\nWaiting for the new device…",
+                                    "…or paste this. It works once, for {} minutes:\n\n{ticket}\n\nWaiting for the new device…",
                                     secs / 60
                                 );
                             },

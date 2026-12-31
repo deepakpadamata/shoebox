@@ -294,26 +294,14 @@ impl AppCore {
                 bail!("access to Photos was not granted; allow it in System Settings → Privacy & Security → Photos");
             }
         }
-        let scan = source.scan(None).await?;
-        let mut p = BackupPreview {
-            photos: 0,
-            videos: 0,
-            bytes: 0.0,
+        let (photos, videos, bytes) = source.scan_counts().await?;
+        Ok(BackupPreview {
+            photos,
+            videos,
+            bytes,
             cloud_only: 0,
             permission: format!("{perm:?}").to_lowercase(),
-        };
-        for a in &scan.assets {
-            if a.mime.starts_with("video/") {
-                p.videos += 1;
-            } else {
-                p.photos += 1;
-            }
-            p.bytes += a.size as f64;
-            if a.original == (Original::Library { local: false }) {
-                p.cloud_only += 1;
-            }
-        }
-        Ok(p)
+        })
     }
 
     /// Save the rules. Does not import by itself: call [`AppCore::backup_run`] next (the UI does,
@@ -459,13 +447,10 @@ impl AppCore {
     /// fullest: what the person chooses from. A full look at the roll; nothing is imported.
     pub async fn backup_folders(&self) -> Result<Vec<BackupFolder>> {
         let source = self.source()?;
-        let scan = source.scan(None).await?;
         let scope = self.backup.lock().await.policy.scope.clone();
         let mut photos: BTreeMap<PathBuf, u32> = BTreeMap::new();
-        for a in &scan.assets {
-            if let Some(dir) = a.path().and_then(|p| Path::new(p).parent()) {
-                *photos.entry(dir.to_path_buf()).or_default() += 1;
-            }
+        for (dir, n) in source.scan_folders().await? {
+            photos.insert(PathBuf::from(dir), n);
         }
         let mut folders: Vec<BackupFolder> = photos
             .into_iter()
@@ -820,13 +805,7 @@ impl AppCore {
             .any(Tracked::in_library);
         let visible: Option<HashSet<String>> = if library {
             Some(
-                source
-                    .scan(None)
-                    .await?
-                    .assets
-                    .into_iter()
-                    .map(|a| a.id)
-                    .collect(),
+                source.scan_ids().await?.into_iter().collect()
             )
         } else {
             None

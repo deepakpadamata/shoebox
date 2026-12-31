@@ -167,6 +167,28 @@ pub trait PhotoSource: Send + Sync {
     }
     /// Everything (`token: None`) or only what changed since `token`.
     fn scan(&self, token: Option<String>) -> BoxFuture<'_, Result<Scan>>;
+    /// Only counts (photos/videos/bytes): no paths, no per-row readability checks.
+    fn scan_counts(&self) -> BoxFuture<'_, Result<(u32, u32, f64)>> {
+        Box::pin(async move {
+            let scan = self.scan(None).await?;
+            let mut photos = 0u32; let mut videos = 0u32; let mut bytes = 0f64;
+            for a in &scan.assets { if a.mime.starts_with("video/") { videos += 1 } else { photos += 1 }; bytes += a.size as f64; }
+            Ok((photos, videos, bytes))
+        })
+    }
+    /// Only folder tallies (dir -> count): no asset objects.
+    fn scan_folders(&self) -> BoxFuture<'_, Result<Vec<(String, u32)>>> {
+        Box::pin(async move {
+            let scan = self.scan(None).await?;
+            let mut counts: std::collections::BTreeMap<String, u32> = Default::default();
+            for a in &scan.assets { if let Some(dir) = a.path().and_then(|p| std::path::Path::new(p).parent()) { *counts.entry(dir.display().to_string()).or_insert(0) += 1; } }
+            Ok(counts.into_iter().collect())
+        })
+    }
+    /// Only asset ids: no paths, no per-row readability checks.
+    fn scan_ids(&self) -> BoxFuture<'_, Result<Vec<String>>> {
+        Box::pin(async move { Ok(self.scan(None).await?.assets.into_iter().map(|a| a.id).collect()) })
+    }
     fn conditions(&self) -> BoxFuture<'_, Result<Conditions>>;
     /// Let the person choose photos and videos to add: from the gallery (`files: false`) or from
     /// files anywhere (`true`). None when cancelled.

@@ -157,6 +157,28 @@ impl PhotoSource for AndroidPhotoSource {
             })
         })
     }
+    fn scan_counts(&self) -> BoxFuture<'_, Result<(u32, u32, f64)>> {
+        Box::pin(async move {
+            #[derive(Deserialize)] struct CountsReply { photos: u32, videos: u32, bytes: f64 }
+            let r: CountsReply = self.call("scan", json!({ "mode": "counts" })).await?;
+            Ok((r.photos, r.videos, r.bytes))
+        })
+    }
+    fn scan_folders(&self) -> BoxFuture<'_, Result<Vec<(String, u32)>>> {
+        Box::pin(async move {
+            #[derive(Deserialize)] struct FolderRow { dir: String, count: u32 }
+            #[derive(Deserialize)] struct FoldersReply { folders: Vec<FolderRow> }
+            let r: FoldersReply = self.call("scan", json!({ "mode": "folders" })).await?;
+            Ok(r.folders.into_iter().map(|f| (f.dir, f.count)).collect())
+        })
+    }
+    fn scan_ids(&self) -> BoxFuture<'_, Result<Vec<String>>> {
+        Box::pin(async move {
+            #[derive(Deserialize)] struct IdsReply { ids: Vec<String> }
+            let r: IdsReply = self.call("scan", json!({ "mode": "ids" })).await?;
+            Ok(r.ids)
+        })
+    }
     fn pick(&self, files: bool) -> BoxFuture<'_, Result<Vec<Picked>>> {
         Box::pin(async move {
             let source = if files { "files" } else { "gallery" };

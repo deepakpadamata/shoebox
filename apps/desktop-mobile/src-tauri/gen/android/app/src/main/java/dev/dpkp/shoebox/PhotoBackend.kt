@@ -54,8 +54,47 @@ class PhotoBackend(private val context: Context) {
         else -> if (granted(Manifest.permission.READ_EXTERNAL_STORAGE)) "granted" else "denied"
     }
 
+    private fun scanLight(mode: String): String {
+        val projection = arrayOf(
+            MediaStore.MediaColumns._ID, MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.MediaColumns.DATA,
+        )
+        val selection = "(${MediaStore.Files.FileColumns.MEDIA_TYPE} = ? OR ${MediaStore.Files.FileColumns.MEDIA_TYPE} = ?)"
+        val args = arrayOf(MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE.toString(), MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO.toString())
+        var photos = 0; var videos = 0; var bytes = 0L
+        val ids = JSONArray(); val folders = HashMap<String, Int>()
+        context.contentResolver.query(filesUri, projection, selection, args, null)?.use { c ->
+            val id = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+            val mime = c.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
+            val size = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+            val data = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATA)
+            while (c.moveToNext()) {
+                val m = c.getString(mime) ?: ""
+                if (m.startsWith("video/")) videos++ else photos++
+                bytes += c.getLong(size)
+                if (mode == "ids") ids.put(c.getLong(id).toString())
+                if (mode == "folders") {
+                    val dir = File(c.getString(data) ?: "").parent ?: ""
+                    folders[dir] = (folders[dir] ?: 0) + 1
+                }
+            }
+        }
+        return when (mode) {
+            "counts" -> JSONObject().put("photos", photos).put("videos", videos).put("bytes", bytes).toString()
+            "ids" -> JSONObject().put("ids", ids).toString()
+            else -> {
+                val arr = JSONArray()
+                for ((dir, n) in folders) arr.put(JSONObject().put("dir", dir).put("count", n))
+                JSONObject().put("folders", arr).toString()
+            }
+        }
+    }
+
     /** New or changed photos and videos since `token` (a MediaStore generation; null = all). */
-    fun scanJson(token: String?): String {
+    /** Light scans for callers that need only counts, folder tallies, or ids: aggregate in
+     *  Kotlin and skip the `DATA` column and the `canRead()` syscall per row. */
+    fun scanJson(token: String?, mode: String? = null): String {
+        if (mode == "counts" || mode == "folders" || mode == "ids") return scanLight(mode)
         val since = token?.toLongOrNull() ?: 0L
         val useGeneration = Build.VERSION.SDK_INT >= 30
         val genCol = if (useGeneration) MediaStore.MediaColumns.GENERATION_MODIFIED else MediaStore.MediaColumns.DATE_MODIFIED

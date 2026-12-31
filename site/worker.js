@@ -12,7 +12,7 @@ export default {
       const target = new URL(url.pathname + url.search, "https://shoebox.h4wke.workers.dev");
       return fetch(target, request);
     }
-    if (/^\/(pair|join|search|viewer)$/.test(url.pathname)) return env.ASSETS.fetch(new Request(new URL('link.html', request.url), request));
+    if (/^\/(pair|join|search|viewer)$/.test(url.pathname)) return env.ASSETS.fetch(new Request(new URL('link.html' + url.search, request.url), request));
     return env.ASSETS.fetch(request);
   },
 };

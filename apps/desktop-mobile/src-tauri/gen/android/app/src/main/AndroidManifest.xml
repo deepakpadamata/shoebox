@@ -32,6 +32,16 @@
             android:label="@string/main_activity_title"
             android:name=".MainActivity"
             android:exported="true">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="shoebox.dpkp.dev" android:pathPrefix="/pair" />
+                <data android:scheme="https" android:host="shoebox.dpkp.dev" android:pathPrefix="/join" />
+                <data android:scheme="https" android:host="shoebox.dpkp.dev" android:pathPrefix="/search" />
+                <data android:scheme="https" android:host="shoebox.dpkp.dev" android:pathPrefix="/viewer" />
+                <data android:scheme="shoebox" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

@@ -1,10 +1,14 @@
 [
   {
-    "relation": ["delegate_permission/common.handle_all_urls"],
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
     "target": {
       "namespace": "android_app",
       "package_name": "dev.dpkp.shoebox",
-      "sha256_cert_fingerprints": ["00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00:00"]
+      "sha256_cert_fingerprints": [
+        "6A:F5:FE:36:C5:80:BD:92:93:98:91:96:6D:51:71:37:D4:23:D4:78:F3:1D:60:12:64:2C:FB:F2:D8:56:9B:24"
+      ]
     }
   }
 ]

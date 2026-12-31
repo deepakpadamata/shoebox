@@ -25,5 +25,5 @@ rm -rf apps/web-viewer/dist
 mkdir -p apps/web-viewer/dist
 "$BINDGEN" --target web --no-typescript --out-dir apps/web-viewer/dist/pkg target/wasm32-unknown-unknown/release/shoebox_web.wasm
 "$BINDGEN" --target web --no-typescript --out-dir apps/web-viewer/dist/pkg-live target/wasm32-unknown-unknown/release/shoebox_web_live.wasm
-cp apps/web-viewer/index.html apps/web-viewer/style.css apps/web-viewer/viewer.js apps/web-viewer/zip.js apps/web-viewer/dist/
+cp apps/web-viewer/index.html apps/web-viewer/viewer.css apps/web-viewer/viewer.js apps/web-viewer/zip.js apps/web-viewer/dist/
 du -sh apps/web-viewer/dist/pkg/*.wasm apps/web-viewer/dist/pkg-live/*.wasm

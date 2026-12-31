@@ -6,8 +6,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const ref = request.headers.get("Referer") || "";
-    const proxy = /^\/(a$|viewer\.js|zip\.js|pkg\/|pkg-live\/|v1\/|s\/|report\/|u\/|admin\/)/.test(url.pathname)
-      || (url.pathname === "/style.css" && ref.endsWith("/a"));
+    const proxy = /^\/(a$|viewer\.js|viewer\.css|zip\.js|pkg\/|pkg-live\/|v1\/|s\/|report\/|u\/|admin\/)/.test(url.pathname)
+     ;
     if (proxy) {
       const target = new URL(url.pathname + url.search, "https://shoebox.h4wke.workers.dev");
       return fetch(target, request);

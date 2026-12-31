@@ -44,4 +44,12 @@ CSP_CONNECT = "https://*.iroh.link wss://*.iroh.link https://*.iroh.link. wss://
 
 # Hard-set root (2026-12-31): the service and viewer live at https://shoebox.dpkp.dev/ (the site worker
 # also claims the root; deploy the cloud worker after the site so /a, /v1/, /s/, /report/ win).
-routes = [{ pattern = "shoebox.dpkp.dev", custom_domain = true }]
+routes = [
+  { pattern = "shoebox.dpkp.dev", custom_domain = true },
+  { pattern = "shoebox.dpkp.dev/a*", custom_domain = false },
+  { pattern = "shoebox.dpkp.dev/v1/*", custom_domain = false },
+  { pattern = "shoebox.dpkp.dev/s/*", custom_domain = false },
+  { pattern = "shoebox.dpkp.dev/report/*", custom_domain = false },
+  { pattern = "shoebox.dpkp.dev/u/*", custom_domain = false },
+  { pattern = "shoebox.dpkp.dev/admin/*", custom_domain = false },
+]

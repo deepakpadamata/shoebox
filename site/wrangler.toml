@@ -3,13 +3,15 @@
 #   wrangler login      # once (browser)
 #   scripts/deploy-site.sh
 name = "shoebox-site"
+main = "worker.js"
 compatibility_date = "2026-12-31"
 workers_dev = false
 
 [assets]
 directory = "."
+binding = "ASSETS"
+run_worker_first = true
 not_found_handling = "single-page-application"
-run_worker_first = false
 
 [[routes]]
 pattern = "shoebox.dpkp.dev"

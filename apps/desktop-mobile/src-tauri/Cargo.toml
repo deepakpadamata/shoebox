@@ -50,6 +50,7 @@ tauri-app = [
 keyring = ["dep:keyring"]
 
 [dependencies]
+tauri-plugin-deep-link = { version = "2", optional = true }
 shoebox-core.workspace = true
 shoebox-perf.workspace = true
 shoebox-node.workspace = true
@@ -98,7 +99,6 @@ objc2-vision = { version = "0.3", optional = true, default-features = false, fea
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"], optional = true }
 
-tauri-plugin-deep-link = { version = "2", optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"], optional = true }

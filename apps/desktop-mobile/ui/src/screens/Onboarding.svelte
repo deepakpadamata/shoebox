@@ -6,7 +6,6 @@
   import Button from '../components/Button.svelte';
   import Segmented from '../components/Segmented.svelte';
   import { canScan, scanQr } from '../lib/scan';
-  import RecoveryKit from './RecoveryKit.svelte';
   import AddDeviceSheet from '../components/AddDeviceSheet.svelte';
   import BackupCard from '../components/BackupCard.svelte';
   import ExportImportSheet from '../components/ExportImportSheet.svelte';
@@ -14,7 +13,7 @@
 
   import { isHandheld } from '../lib/pick';
   import { pending } from '../lib/deeplink.svelte';
-  type Step = 'welcome' | 'create' | 'kit' | 'bring' | 'join' | 'code' | 'recover';
+  type Step = 'welcome' | 'create' | 'bring' | 'join' | 'code';
   let step = $state<Step>('welcome');
   let name = $state('');
   // A phone or tablet is a Companion; a computer is usually the keeper.
@@ -25,7 +24,6 @@
   let role = $state(handheld ? 'companion' : 'keeper');
   let ticket = $state('');
   let link = $state('');
-  let phrase = $state('');
   let busy = $state(false);
   let changeRole = $state(false);
   let addOpen = $state(false);
@@ -41,7 +39,7 @@
       created = await api.createLibrary(name.trim() || defaultName, role);
       app.setup = true;
       localStorage.setItem('setup', '1');
-      step = 'kit';
+      created = null; startBring();
     } catch (e) {
       fail(e);
     } finally {
@@ -73,17 +71,6 @@
     }
   }
 
-  async function recover() {
-    busy = true;
-    try {
-      await api.recover(link.trim(), phrase, name.trim() || defaultName, role);
-      await refreshState();
-    } catch (e) {
-      fail(e);
-    } finally {
-      busy = false;
-    }
-  }
 
   // The last step: bring photos in. A phone backs up its camera roll from the start.
   async function startBring() {
@@ -132,7 +119,6 @@
       <div class="stack">
         <Button kind="primary" block onclick={() => (step = 'create')}>Create a new library</Button>
         <Button block onclick={() => (step = 'join')}>Add {thisDevice} to an existing library</Button>
-        <Button kind="ghost" block onclick={() => (step = 'recover')}>I lost my devices: restore with my recovery phrase</Button>
       </div>
     {:else if step === 'create'}
       <h2>Name this device</h2>
@@ -147,9 +133,6 @@
         <Button kind="primary" block disabled={busy} onclick={create}>{busy ? 'Creating…' : 'Create library'}</Button>
         <Button kind="ghost" block onclick={() => (step = 'welcome')}>Back</Button>
       </div>
-    {:else if step === 'kit' && created}
-      <h2>Save your recovery kit</h2>
-      <RecoveryKit phrase={created.phrase} kitText={created.kit_text} onsaved={() => { created = null; startBring(); }} />
     {:else if step === 'bring'}
       <h2>Bring your photos in</h2>
       <!-- A computer, or a phone without a camera roll, has two ways, not three (U1-22, found on the Mac). -->
@@ -186,18 +169,6 @@
       {:else}
         <p class="muted">Connecting to the other device…</p>
       {/if}
-    {:else if step === 'recover'}
-      <h2>Restore with your recovery phrase</h2>
-      <p class="muted small">You need the 24 words and the link of any device that still has the library (<span class="mono">shoebox-keeper address</span> on a keeper).</p>
-      <div class="stack">
-        <input class="input" placeholder="Name this device" bind:value={name} />
-        <input class="input mono" placeholder="shoebox-peer1…" bind:value={link} />
-        <textarea class="input" rows="3" placeholder="24-word recovery phrase" bind:value={phrase}></textarea>
-        {@render roleChoice()}
-        <Button kind="primary" block disabled={busy || !link.trim() || !phrase.trim()} onclick={recover}>{busy ? 'Waiting for the other device…' : 'Restore'}</Button>
-        {#if busy}<p class="muted small">If that device has a screen, allow this there within two minutes. A keeper lets it through by itself.</p>{/if}
-        <Button kind="ghost" block onclick={() => (step = 'welcome')}>Back</Button>
-      </div>
     {/if}
   </div>
 </div>

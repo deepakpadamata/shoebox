@@ -166,7 +166,7 @@ fn read_pixels(env: &mut JNIEnv, bitmap: &JObject) -> Result<DynamicImage, Failu
 
 /// `NativeBridge.registerImageDecoder(HeifDecoder)`: from now on HEIC and AVIF are read with it.
 #[no_mangle]
-pub extern "system" fn Java_org_shoebox_desktop_NativeBridge_registerImageDecoder(
+pub extern "system" fn Java_dev_dpkp_shoebox_NativeBridge_registerImageDecoder(
     env: JNIEnv,
     _class: JClass,
     decoder: JObject,

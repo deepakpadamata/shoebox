@@ -423,7 +423,7 @@ fn run_index(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_shoebox_desktop_NativeBridge_runIndex(
+pub extern "system" fn Java_dev_dpkp_shoebox_NativeBridge_runIndex(
     mut env: JNIEnv,
     _class: JClass,
     data_dir: JString,
@@ -456,7 +456,7 @@ pub extern "system" fn Java_org_shoebox_desktop_NativeBridge_runIndex(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_org_shoebox_desktop_NativeBridge_runBurst(
+pub extern "system" fn Java_dev_dpkp_shoebox_NativeBridge_runBurst(
     mut env: JNIEnv,
     _class: JClass,
     data_dir: JString,

@@ -203,7 +203,7 @@ fn read_blob(handle: &str, offset: u64, len: u64) -> Result<Vec<u8>> {
 #[cfg(all(feature = "tauri-app", target_os = "android"))]
 #[allow(unsafe_code)] // a JNI entry point needs an unmangled name
 #[no_mangle]
-pub extern "system" fn Java_org_shoebox_desktop_NativeBridge_readBlob(
+pub extern "system" fn Java_dev_dpkp_shoebox_NativeBridge_readBlob(
     mut env: jni::JNIEnv,
     _class: jni::objects::JClass,
     hash: jni::objects::JString,

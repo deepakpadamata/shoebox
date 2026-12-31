@@ -135,8 +135,13 @@ class PhotoLibraryPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
-    fun readPicked(invoke: Invoke) = guarded(invoke, "cannot read the chosen file") {
-        JSObject().put("path", backend.readPicked(invoke.getArgs().getString("uri") ?: throw IllegalArgumentException("missing uri")))
+    fun readPicked(invoke: Invoke) {
+        // Copies a whole file: off the main thread.
+        Thread {
+            guarded(invoke, "cannot read the chosen file") {
+                JSObject().put("path", backend.readPicked(invoke.getArgs().getString("uri") ?: throw IllegalArgumentException("missing uri")))
+            }
+        }.start()
     }
 
     /** The system share sheet for files the app core wrote to its cache (`share.rs`). */

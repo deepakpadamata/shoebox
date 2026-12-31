@@ -29,13 +29,9 @@ ts_type! {
         pub role: String,
         /// `member`, `unknown` or `removed` (see `Membership`).
         pub membership: String,
-        pub recovery_kit_saved: bool,
         pub library_id: Option<String>,
         /// New devices this person has not acknowledged yet (newest last).
         pub alerts: Vec<SecurityAlert>,
-        /// Someone is rejoining through this device with the recovery phrase and waits for an
-        /// answer (`answer_recovery`).
-        pub recovery_request: Option<RecoveryQuestion>,
         /// A newer release is out (and its banner was not dismissed).
         pub update: Option<UpdateInfo>,
     }
@@ -83,18 +79,7 @@ ts_type! {
 }
 
 ts_type! {
-    pub struct RecoveryQuestion {
-        pub device_id: String,
-        pub device_name: String,
-        pub role: String,
-    }
-}
-
-ts_type! {
-    /// Shown once after creating a library: the phrase and the printable kit.
     pub struct CreatedLibrary {
-        pub phrase: String,
-        pub kit_text: String,
         pub library_id: String,
     }
 }

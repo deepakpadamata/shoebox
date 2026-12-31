@@ -18,7 +18,6 @@ use shoebox_core::cloud::{BlobKey, CloudSecret, CHUNK, TAG};
 use shoebox_core::cloud_auth::{CertBundle, CloudAuth};
 use shoebox_core::ids::{Blake3Hash, Timestamp};
 use shoebox_core::model::{AdminCert, AlbumId, DeviceCert, PhotoRecord};
-use shoebox_core::recovery::RecoveryKit;
 use shoebox_core::share::{
     self, CloudBlob, Item, ItemKind, Manifest, ShareKey, ShareLink, ShareUpload,
 };
@@ -421,12 +420,9 @@ struct Staged {
 impl<L: LibraryStore> LibraryNode<L> {
     // ---- the cloud secret and address ----
 
-    /// Give the library its cloud secret by typing the recovery phrase once (the root key is not kept on any device).
-    /// Every device then has the secret through the library. A library made after this version has it from the start.
-    pub async fn enable_cloud_with_phrase(&self, phrase: &str) -> Result<()> {
-        let cap = self.capability()?;
-        let root = RecoveryKit::key_from_phrase(phrase, &cap.root)?;
-        self.set_cloud_secret(&CloudSecret::from_root(&root)).await
+    /// Give the library its cloud secret from this device's stored root key.
+    pub async fn enable_cloud(&self) -> Result<()> {
+        self.set_cloud_secret(&CloudSecret::from_root(&self.root_key().await?)).await
     }
 
     pub(crate) async fn set_cloud_secret(&self, secret: &CloudSecret) -> Result<()> {

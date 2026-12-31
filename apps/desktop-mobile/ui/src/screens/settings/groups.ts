@@ -12,8 +12,7 @@ export const GROUPS: Group[] = [
   { id: 'you', title: 'You & this device', keywords: 'name profile device role rename' },
   { id: 'search', title: 'Search & People', keywords: 'search index indexing faces people models' },
   { id: 'appearance', title: 'Appearance', keywords: 'theme dark light system text size font' },
-  { id: 'recovery', title: 'Recovery kit', keywords: 'recovery kit phrase words device link lost' },
-  { id: 'advanced', title: 'Advanced', keywords: 'copies to keep relay relays connection network export watched folders diagnostics report help rebuild index replace recovery phrase leave library danger' },
+  { id: 'advanced', title: 'Advanced', keywords: 'copies to keep relay relays connection network export watched folders diagnostics report help rebuild index leave library danger' },
   { id: 'about', title: 'About', keywords: 'about version licences licenses updates source' },
 ];
 

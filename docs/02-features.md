@@ -18,7 +18,7 @@ Each mockup screen lists the IDs it covers (see `design/README.md`).
 | F1.1 | Generate device identity on first launch | MVP | iroh endpoint secret key, stored in OS keychain/keystore. |
 | F1.2 | Create a new library *or* join an existing one | MVP | First device creates the library; others join by pairing (F4). |
 | F1.3 | Display name + avatar for this person | MVP | Shown to people you share albums with. Local profile, gossiped to peers. |
-| F1.4 | Recovery kit | MVP | Exportable recovery phrase/file holding the library root key (signs the device list), so losing all devices ≠ losing the library's identity. Skippable in onboarding; persistent banner until saved. |
+| F1.4 | Root key | MVP | Stored per-device in the `root-key` setting (seed). Every device re-signs with it; no phrase, no kit, no UI. If every device is lost, the library identity is lost. |
 | F1.5 | Choose import source during onboarding | MVP | Camera roll (mobile) / folders (desktop). Can skip. |
 
 ## F2 · Library & import

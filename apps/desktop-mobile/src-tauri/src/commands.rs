@@ -32,10 +32,8 @@ pub const COMMANDS: &[&str] = &[
     "app_state",
     "create_library",
     "join",
-    "recover",
     "confirm_pairing",
     "pair_start",
-    "mark_recovery_kit_saved",
     "library_page",
     "search",
     "search_suggestions",
@@ -85,8 +83,6 @@ pub const COMMANDS: &[&str] = &[
     "set_update_checks",
     "about",
     "third_party_licences",
-    "answer_recovery",
-    "replace_recovery_phrase",
     "dismiss_alert",
     "health",
     "safety_status",
@@ -172,25 +168,11 @@ pub async fn dispatch(core: &Arc<AppCore>, cmd: &str, args: Value) -> Result<Val
             .await?;
             Ok(json!({}))
         }
-        "recover" => {
-            core.recover(
-                &arg::<String>(&args, "link")?,
-                &arg::<String>(&args, "phrase")?,
-                &arg::<String>(&args, "device_name")?,
-                &arg::<String>(&args, "role")?,
-            )
-            .await?;
-            Ok(json!({}))
-        }
         "confirm_pairing" => {
             core.confirm_pairing(arg(&args, "accept")?)?;
             Ok(json!({}))
         }
         "pair_start" => out(core.pair_start(&arg::<String>(&args, "role")?).await?),
-        "mark_recovery_kit_saved" => {
-            core.mark_recovery_kit_saved().await?;
-            Ok(json!({}))
-        }
         "library_page" => out(core
             .library_page(
                 opt::<PageCursor>(&args, "cursor")?,
@@ -333,13 +315,6 @@ pub async fn dispatch(core: &Arc<AppCore>, cmd: &str, args: Value) -> Result<Val
             .await?),
         "devices" => out(core.devices().await?),
         "device_storage" => out(core.device_storage().await?),
-        "replace_recovery_phrase" => out(core
-            .replace_recovery_phrase(&arg::<String>(&args, "phrase")?)
-            .await?),
-        "answer_recovery" => {
-            core.answer_recovery(arg(&args, "accept")?)?;
-            Ok(json!({}))
-        }
         "dismiss_alert" => {
             core.dismiss_alert(&arg::<String>(&args, "device_id")?)?;
             Ok(json!({}))
@@ -356,18 +331,12 @@ pub async fn dispatch(core: &Arc<AppCore>, cmd: &str, args: Value) -> Result<Val
             Ok(json!({}))
         }
         "set_device_role" => {
-            let phrase = opt::<String>(&args, "phrase")?;
-            core.set_device_role(
-                &arg::<String>(&args, "id")?,
-                &arg::<String>(&args, "role")?,
-                phrase.as_deref(),
-            )
+            core.set_device_role(&arg::<String>(&args, "id")?, &arg::<String>(&args, "role")?)
             .await?;
             Ok(json!({}))
         }
         "revoke_device" => {
-            let phrase = opt::<String>(&args, "phrase")?;
-            core.revoke_device(&arg::<String>(&args, "id")?, phrase.as_deref())
+            core.revoke_device(&arg::<String>(&args, "id")?)
                 .await?;
             Ok(json!({}))
         }
@@ -622,7 +591,6 @@ pub async fn dispatch(core: &Arc<AppCore>, cmd: &str, args: Value) -> Result<Val
             .await?;
             Ok(json!({}))
         }
-        "device_link" => out(core.device_link()),
         "diagnostics" => out(core.diagnostics().await?),
         "export_library" => out(core.export_library(&arg::<String>(&args, "dest")?).await?),
         // The app shell handles this itself, to hand the files to the platform's share sheet;

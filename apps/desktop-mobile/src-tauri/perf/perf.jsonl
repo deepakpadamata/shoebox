@@ -3,3 +3,8 @@
 {"ts_ms":1798565114598,"kind":"sync","name":"sync_now","value":10.829417,"unit":"ms"}
 {"ts_ms":1798565114641,"kind":"sync","name":"sync_now","value":2.080875,"unit":"ms"}
 {"ts_ms":1798565125093,"kind":"sync","name":"sync_now","value":10001.448833,"unit":"ms"}
+{"ts_ms":1798735805176,"kind":"fetch","name":"fetch_now","value":0.074416,"unit":"ms"}
+{"ts_ms":1798735805206,"kind":"fetch","name":"fetch_now","value":0.34904100000000005,"unit":"ms"}
+{"ts_ms":1798735808565,"kind":"sync","name":"sync_now","value":4.556792,"unit":"ms"}
+{"ts_ms":1798735808575,"kind":"sync","name":"sync_now","value":5.5945,"unit":"ms"}
+{"ts_ms":1798735818639,"kind":"sync","name":"sync_now","value":10001.728,"unit":"ms"}

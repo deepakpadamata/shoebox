@@ -21,7 +21,6 @@
   import Deleted from './Deleted.svelte';
   import Backup from './Backup.svelte';
   import Settings from './Settings.svelte';
-  import RecoveryKit from './RecoveryKit.svelte';
   import Search from './Search.svelte';
   import People from './People.svelte';
 
@@ -38,7 +37,6 @@
     ['albums', 'album', 'people', 'person', 'favorites', 'deleted'].includes(sec) ? 'albums' : ['backup', 'settings'].includes(sec) ? 'settings' : ['search', 'similar'].includes(sec) ? 'search' : 'library',
   );
   const line = $derived(safetyLine(app.backup_status, 'phone'));
-  let kitOpen = $state(false);
   let addOpen = $state(false);
   let adding = $state(false);
   // A phone with a camera roll can also add photos the backup does not see: other albums when
@@ -133,9 +131,6 @@
   {:else if app.backup && app.backup.permission !== 'unavailable' && !app.backup.policy.enabled && tab === 'library'}
     <div class="banners"><Banner tone="info" icon="cloud" action="Turn on" onaction={() => go('settings')}>Back up your camera roll to your other devices.</Banner></div>
   {/if}
-  {#if app.state && !app.state.recovery_kit_saved && !kitDismissed && tab === 'library'}
-    <div class="banners"><Banner tone="accent" icon="key" action="I saved it" onaction={() => (kitOpen = true)} ondismiss={() => (kitDismissed = true)}>Confirm you saved your recovery kit.</Banner></div>
-  {/if}
 
   <!-- The Photos and Albums tabs stay mounted once opened, hidden rather than removed, so each
        keeps its scroll position when you come back to it. -->
@@ -171,9 +166,6 @@
   </div>
 </Sheet>
 
-<Sheet open={kitOpen} title="Recovery kit" onclose={() => (kitOpen = false)}>
-  <RecoveryKit onsaved={() => (kitOpen = false)} />
-</Sheet>
 
 <style>
   .phone { display: flex; flex-direction: column; height: 100%; background: var(--surface); padding-top: var(--safe-top); }

@@ -30,7 +30,6 @@ mod places;
 mod posters;
 mod presence;
 mod previews;
-mod recover;
 mod rotation;
 mod search;
 mod search_status;
@@ -52,7 +51,7 @@ pub use ext::{ConnHandler, ExtSlot};
 pub use fetcher::{FetchSource, FetcherConfig};
 pub use freeup::{FreeReport, CONFIRMATION_TTL_MS};
 pub use holdings::{DeviceStorage, DEFAULT_REDUNDANCY, REDUNDANCY_KEY};
-pub use identity::{Membership, RECOVERY_KIT_SAVED_KEY};
+pub use identity::Membership;
 pub use import::{ImportOptions, ImportReport};
 pub use import_archive::{
     available_space, imported_album_id, ArchiveImportReport, ArchivePlanSummary, NotEnoughSpace,
@@ -67,14 +66,13 @@ pub use model_download::{download_model, download_model_from};
 pub use models::ModelSources;
 pub use node::{
     classify_addrs, classify_addrs_from, FetchReport, Node, NodeEvent, NodeEvents, PathKind,
-    PeerAddr, PeerInfo, ALBUM_ALPN, HAS_ALPN, LORO_ALPN, PAIR_ALPN, PING_ALPN, RECOVER_ALPN,
+    PeerAddr, PeerInfo, ALBUM_ALPN, HAS_ALPN, LORO_ALPN, PAIR_ALPN, PING_ALPN,
     ROTATE_ALPN, WEBVIEW_ALPN,
 };
 pub use pairing::{DecideFn, PairGrant, PairTicket, PairingCode};
 pub use people::{PeopleView, ME_SETTING};
 pub use posters::find_ffmpeg;
 pub use presence::{DeviceStatus, PresenceConfig};
-pub use recover::{PeerLink, RecoverGrant, RecoveryDecideFn, RecoveryRequest};
 pub use search::{SearchOptions, SearchResult};
 pub use search_status::{IndexerInfo, SearchStatus};
 pub use shards::{winning_rows, ShardView, PEOPLE_SNAPSHOT_KEY, SHARD_MIME};

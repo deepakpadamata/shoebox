@@ -85,14 +85,6 @@ async fn handle(shared: Arc<Shared>, stream: UnixStream) -> Result<()> {
     Ok(())
 }
 
-/// The recovery phrase a request carries, if any.
-fn phrase(req: &Value) -> Option<String> {
-    req["phrase"]
-        .as_str()
-        .map(|p| p.trim().to_string())
-        .filter(|p| !p.is_empty())
-}
-
 async fn library(shared: &Arc<Shared>) -> Result<LibraryNode<Library>> {
     shared
         .library
@@ -196,12 +188,7 @@ async fn dispatch(shared: &Arc<Shared>, cmd: &str, req: &Value) -> Result<Value>
         "revoke" => {
             let ln = library(shared).await?;
             let device = resolve_device(&ln, req["device"].as_str().unwrap_or(""), false).await?;
-            // The library moves to a new epoch either way, so the removed device is locked out
-            // of what is written next (the same as removing it in the app).
-            match phrase(req) {
-                Some(p) => ln.revoke_and_rotate_with_phrase(&p, &device).await?,
-                None => ln.revoke_and_rotate(&device).await?,
-            };
+            ln.revoke_and_rotate(&device).await?;
             Ok(json!({}))
         }
         "role" => {
@@ -218,64 +205,10 @@ async fn dispatch(shared: &Arc<Shared>, cmd: &str, req: &Value) -> Result<Value>
                 "viewer" => shoebox_core::model::Role::Viewer,
                 other => bail!("a role is keeper, companion or viewer, not `{other}`"),
             };
-            match phrase(req) {
-                Some(p) => ln.set_device_role_with_phrase(&p, &device, role).await?,
-                None => ln.set_device_role(&device, role).await?,
-            }
+            ln.set_device_role(&device, role).await?;
             Ok(json!({}))
         }
-        "make_admin" => {
-            let ln = library(shared).await?;
-            let device = resolve_device(&ln, req["device"].as_str().unwrap_or(""), false).await?;
-            let p =
-                phrase(req).ok_or_else(|| anyhow!("making an admin needs the recovery phrase"))?;
-            ln.make_admin_with_phrase(&p, &device).await?;
-            Ok(json!({}))
-        }
-        "replace_phrase" => {
-            let ln = library(shared).await?;
-            let p = phrase(req)
-                .ok_or_else(|| anyhow!("replacing the recovery phrase needs the current one"))?;
-            let kit = ln.rotate_root(&p).await?;
-            Ok(json!({ "phrase": kit.phrase(), "kit": kit.to_text() }))
-        }
-        "address" => Ok(json!({
-            "link": shoebox_node::PeerLink(shoebox_node::from_endpoint_addr(&shared.node.addr())).to_string(),
-        })),
-        "recover" => {
-            if shared.library.lock().await.is_some() {
-                bail!("this keeper is already paired with a library");
-            }
-            let link: shoebox_node::PeerLink = req["from"]
-                .as_str()
-                .ok_or_else(|| anyhow!("missing `from`"))?
-                .parse()
-                .map_err(|e| anyhow!("{e}"))?;
-            let phrase = req["phrase"]
-                .as_str()
-                .ok_or_else(|| anyhow!("missing `phrase`"))?;
-            // As with `pair`, a name given here becomes the keeper's name (presence, `keeper.json`).
-            let given = req["name"].as_str().filter(|n| !n.trim().is_empty());
-            if let Some(given) = given {
-                shared.node.update_config(|c| c.name = given.to_string())?;
-            }
-            let name = shared.node.config().name;
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
-            let grant = shared
-                .node
-                .recover(&link, phrase, shoebox_core::model::Role::Keeper, &name, now)
-                .await?;
-            let ticket = LibraryTicket {
-                cap: grant.cap.clone(),
-                peers: grant.peers.clone(),
-            };
-            shared.attach(ticket.clone()).await?;
-            shared.save(&ticket)?;
-            Ok(json!({ "library": hex::encode(grant.cap.library.0) }))
-        }
+        "pair" => unreachable!("pair is handled in handle()"),
         "album" => crate::status::album(shared, req).await,
         "web" => crate::status::web(shared, req).await,
         "search" => search(shared, req).await,

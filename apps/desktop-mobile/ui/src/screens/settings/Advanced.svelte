@@ -9,7 +9,6 @@
   import Button from '../../components/Button.svelte';
   import Segmented from '../../components/Segmented.svelte';
   import Sheet from '../../components/Sheet.svelte';
-  import RecoveryKit from '../RecoveryKit.svelte';
   import Folders from './Folders.svelte';
   import { cfg, loadSettings, save } from './store.svelte';
   import { pending } from '../../lib/deeplink.svelte';
@@ -48,23 +47,6 @@
     return () => URL.revokeObjectURL(url);
   });
 
-  // Replacing the recovery phrase: the current one in, the new kit out (shown once).
-  let replaceOpen = $state(false);
-  let oldPhrase = $state('');
-  let replacing = $state(false);
-  let newKit = $state<{ phrase: string; kit_text: string } | null>(null);
-  async function replacePhrase() {
-    replacing = true;
-    try {
-      newKit = await api.replaceRecoveryPhrase(oldPhrase);
-      oldPhrase = '';
-      await refreshState();
-    } catch (e) {
-      fail(e);
-    } finally {
-      replacing = false;
-    }
-  }
 
   // Leaving the library: the data folder is set aside (not deleted) and the app restarts at first run.
   let leaveOpen = $state(false);
@@ -123,9 +105,6 @@
 
 <div class="set-section">Danger zone</div>
 <div class="card danger pad small stack">
-  <div class="muted">If someone else may have seen your recovery phrase, replace it: the old one stops working on every device.</div>
-  <div><Button size="sm" onclick={() => { replaceOpen = true; newKit = null; oldPhrase = ''; }}>Replace recovery phrase…</Button></div>
-  <hr />
   <div class="muted">To create a new library on this device or join another one. This device stops syncing with this library; its data here is set aside, not deleted.</div>
   <div><Button size="sm" kind="danger" onclick={() => (leaveOpen = true)}>Leave this library…</Button></div>
 </div>
@@ -133,19 +112,6 @@
   <span class="muted">Loading…</span>
 {/if}
 
-<Sheet open={replaceOpen} title={newKit ? 'Your new recovery kit' : 'Replace recovery phrase'} onclose={() => { if (!newKit) { replaceOpen = false; oldPhrase = ''; } }} width={560}>
-  {#if newKit}
-    <RecoveryKit phrase={newKit.phrase} kitText={newKit.kit_text} onsaved={() => { replaceOpen = false; newKit = null; }} />
-  {:else}
-    <div class="stack">
-      <p class="small">A new 24-word phrase replaces the current one. Your devices switch to it as soon as they are in touch; the old phrase then opens nothing. Devices you removed stay removed.</p>
-      <p class="small muted">If you see a device in Devices you do not know, remove it first. Then keep the new phrase somewhere only you can reach.</p>
-      <textarea class="phrase" rows="3" placeholder="Current 24-word recovery phrase" autocomplete="off" spellcheck="false" bind:value={oldPhrase}></textarea>
-      <Button kind="primary" block disabled={replacing || !oldPhrase.trim()} onclick={replacePhrase}>{replacing ? 'Replacing…' : 'Replace'}</Button>
-      <Button block onclick={() => { replaceOpen = false; oldPhrase = ''; }}>Cancel</Button>
-    </div>
-  {/if}
-</Sheet>
 
 <Sheet open={leaveOpen} title="Leave this library?" onclose={() => { if (!leaving) leaveOpen = false; }} width={460}>
   <div class="stack">

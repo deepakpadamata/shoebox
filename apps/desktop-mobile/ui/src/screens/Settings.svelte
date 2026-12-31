@@ -17,7 +17,6 @@
   import Advanced from './settings/Advanced.svelte';
   import Appearance from './settings/Appearance.svelte';
   import Camera from './settings/Camera.svelte';
-  import Recovery from './settings/Recovery.svelte';
   import SearchPeople from './settings/SearchPeople.svelte';
   import You from './settings/You.svelte';
 
@@ -34,7 +33,7 @@
     api.about().then((a) => (version = a.version)).catch(() => {});
   });
   const themeName = $derived(({ system: 'System', light: 'Light', dark: 'Dark' } as Record<string, string>)[savedTheme()] ?? 'System');
-  const icons: Record<string, IconName> = { camera: 'camera', you: 'person', search: 'search', appearance: 'settings', recovery: 'key', advanced: 'lock', about: 'info' };
+  const icons: Record<string, IconName> = { camera: 'camera', you: 'person', search: 'search', appearance: 'settings', advanced: 'lock', about: 'info' };
   const value = (id: string) => (id === 'you' ? (cfg.s?.device_name ?? '') : id === 'appearance' ? themeName : id === 'about' ? version : '');
   const open = (id: string) => go(`settings/${id}`);
 </script>
@@ -44,7 +43,7 @@
   {:else if id === 'you'}<You />
   {:else if id === 'search'}<SearchPeople />
   {:else if id === 'appearance'}<Appearance />
-  {:else if id === 'recovery'}<Recovery />
+
   {:else if id === 'advanced'}<Advanced />
   {:else if id === 'about'}<About />{/if}
 {/snippet}
@@ -63,7 +62,7 @@
 
       <div class="set-section">App</div>
       <div class="card list">
-        {#each GROUPS.filter((g) => ['search', 'appearance', 'you', 'recovery'].includes(g.id)) as g (g.id)}
+        {#each GROUPS.filter((g) => ['search', 'appearance', 'you'].includes(g.id)) as g (g.id)}
           <button class="item" onclick={() => open(g.id)}><Icon name={icons[g.id]} size={22} /><span class="grow">{g.title}</span><span class="muted small val">{value(g.id)}</span><Icon name="chevron" size={16} /></button>
         {/each}
       </div>

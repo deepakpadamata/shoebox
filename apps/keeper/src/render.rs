@@ -62,9 +62,6 @@ pub fn status(v: &Value) -> String {
         "  photos           {}\n  originals held   {} of {}\n  at risk          {} (target: {} copies)",
         lib["photos"], lib["held_originals"], lib["photos"], lib["at_risk"], lib["redundancy_target"]
     );
-    if lib["recovery_kit_saved"] != true {
-        out.push_str("  ! the recovery kit has not been saved yet\n");
-    }
     let search = &v["search"];
     if let Some(total) = search["total"].as_u64() {
         let content = search["content"].as_u64().unwrap_or(0);

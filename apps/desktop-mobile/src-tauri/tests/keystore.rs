@@ -156,5 +156,5 @@ async fn a_device_with_a_library_does_not_quietly_become_a_new_device_when_its_k
         .await
         .err()
         .expect("refused");
-    assert!(err.to_string().contains("recovery phrase"), "{err}");
+    assert!(err.to_string().contains("Pair again"), "{err}");
 }

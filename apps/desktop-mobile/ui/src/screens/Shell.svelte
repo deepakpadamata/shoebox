@@ -17,7 +17,6 @@
   import Deleted from './Deleted.svelte';
   import Backup from './Backup.svelte';
   import Settings from './Settings.svelte';
-  import RecoveryKit from './RecoveryKit.svelte';
   import Search from './Search.svelte';
   import People from './People.svelte';
   import SearchField from '../components/SearchField.svelte';
@@ -57,23 +56,7 @@
   let googleOpen = $state(false);
   let exportFrom = $state<'google' | 'icloud'>('google');
   let busy = $state(false);
-  let kitOpen = $state(false);
-  let kitDismissed = $state(false);
-  // A replaced phrase matters most (the person's own copy is dead); then the newest alert.
-  const alert = $derived(app.state?.alerts.find((a) => a.kind === 'phrase_replaced') ?? app.state?.alerts.at(-1));
-  const recovery = $derived(app.state?.recovery_request ?? null);
-  let answering = $state(false);
-  async function answerRecovery(accept: boolean) {
-    answering = true;
-    try {
-      await api.answerRecovery(accept);
-      toast(accept ? 'The device was let in' : 'The recovery was refused');
-    } catch (e) {
-      fail(e);
-    } finally {
-      answering = false;
-    }
-  }
+  const alert = $derived(app.state?.alerts.at(-1));
   const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
   const sec = $derived(section());
   // The toolbar's search field follows the query on the search screen.
@@ -167,19 +150,14 @@
 
     {#if app.removed || app.state?.membership === 'removed'}
       <div class="banners"><Banner tone="risk" icon="block">This device was removed from the library. It no longer syncs; your photos on it stay until you delete them.</Banner></div>
-    {:else if alert?.kind === 'phrase_replaced'}
-      <div class="banners"><Banner tone="risk" icon="shield" action="Review" onaction={() => go('backup/devices')} ondismiss={() => api.dismissAlert(alert.device_id).catch(fail)}>Your library's <b>recovery phrase was replaced</b> on another device ({when(alert.at_ms)}). Your old phrase no longer works; get the new one from whoever replaced it. If nobody you know did, check Devices for devices you do not know.</Banner></div>
     {:else if alert}
-      <div class="banners"><Banner tone="risk" icon="shield" action="Review" onaction={() => go('backup/devices')} ondismiss={() => api.dismissAlert(alert.device_id).catch(fail)}><b>{alert.device_name}</b> joined your library ({when(alert.at_ms)}). If that was not you, someone may have your recovery phrase: remove that device in Devices.</Banner></div>
+      <div class="banners"><Banner tone="risk" icon="shield" action="Review" onaction={() => go('backup/devices')} ondismiss={() => api.dismissAlert(alert.device_id).catch(fail)}><b>{alert.device_name}</b> joined your library ({when(alert.at_ms)}). If that was not you, remove that device in Devices.</Banner></div>
     {:else if app.state?.update}
       <div class="banners"><Banner tone="info" icon="download" action="Download" onaction={() => window.open(app.state!.update!.page, '_blank')} ondismiss={() => api.dismissUpdate().catch(fail)}><b>Shoebox {app.state.update.version}</b> is available. Download it and install it over this one: your library and settings stay.</Banner></div>
     {:else if app.archive?.state === 'stopped'}
       <div class="banners"><Banner tone="info" icon="download" action="Continue" onaction={() => (googleOpen = true)}>An import from Google Photos or iCloud did not finish. What it had done is kept.</Banner></div>
     {:else if line.banner && sec !== 'backup'}
       <div class="banners"><Banner tone={line.tone === 'risk' ? 'risk' : 'warn'} icon={line.tone === 'risk' ? 'warning' : 'pause'} action="View" onaction={() => go('backup')}>{line.long}</Banner></div>
-    {/if}
-    {#if app.state && !app.state.recovery_kit_saved && !kitDismissed && sec !== 'backup'}
-      <div class="banners"><Banner tone="accent" icon="key" action="I saved it" onaction={() => (kitOpen = true)} ondismiss={() => (kitDismissed = true)}>Your recovery kit is the only way back if every device is lost. You have not confirmed saving it.</Banner></div>
     {/if}
 
     <div class="content">
@@ -225,21 +203,6 @@
     <input class="input" placeholder="Album name" aria-label="Album name" bind:value={newAlbumName} />
     <Button type="submit" kind="primary" block disabled={!newAlbumName.trim()}>Create album</Button>
   </form>
-</Sheet>
-
-<Sheet open={kitOpen} title="Recovery kit" onclose={() => (kitOpen = false)} width={520}>
-  <RecoveryKit onsaved={() => (kitOpen = false)} />
-</Sheet>
-
-<Sheet open={!!recovery} title="Let this device in?" onclose={() => answerRecovery(false)} width={420}>
-  {#if recovery}
-    <div class="stack">
-      <p class="small">Someone is rejoining your library with your recovery phrase, through this device, as <b>{recovery.device_name}</b> ({recovery.role}). It would join your library and see every photo.</p>
-      <p class="small muted">Only allow this if it is you, setting up a device right now. If it is not, your recovery phrase is known to someone else.</p>
-      <Button kind="primary" block disabled={answering} onclick={() => answerRecovery(true)}>Allow</Button>
-      <Button kind="danger" block disabled={answering} onclick={() => answerRecovery(false)}>Refuse</Button>
-    </div>
-  {/if}
 </Sheet>
 
 <style>

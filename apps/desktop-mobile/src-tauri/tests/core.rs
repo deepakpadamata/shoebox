@@ -49,7 +49,7 @@ async fn library_with_photos(dir: &Path) -> Arc<AppCore> {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_new_device_starts_empty_and_creating_a_library_hands_out_the_kit_once() {
+async fn a_new_device_starts_empty_and_creating_a_library() {
     let dir = tempfile::tempdir().unwrap();
     let core = open(dir.path()).await;
     let st = core.app_state().await.unwrap();
@@ -57,18 +57,14 @@ async fn a_new_device_starts_empty_and_creating_a_library_hands_out_the_kit_once
     assert!(core.library_page(None, 50).await.is_err(), "no library yet");
 
     let created = core.create_library("MacBook", "keeper").await.unwrap();
-    assert_eq!(created.phrase.split_whitespace().count(), 24);
-    assert!(created.kit_text.contains(&created.library_id));
     assert!(
         core.create_library("again", "keeper").await.is_err(),
         "only one library per device"
     );
 
     let st = core.app_state().await.unwrap();
-    assert!(st.has_library && st.membership == "member" && !st.recovery_kit_saved);
+    assert!(st.has_library && st.membership == "member");
     assert_eq!(st.device_name, "MacBook");
-    core.mark_recovery_kit_saved().await.unwrap();
-    assert!(core.app_state().await.unwrap().recovery_kit_saved);
     core.shutdown().await.unwrap();
 
     // A restart reopens the same library without asking again.
@@ -735,105 +731,7 @@ async fn the_app_adopts_a_library_made_by_the_dev_tool() {
         .is_err());
 }
 
-/// Rejoining with the recovery phrase through this app waits for its person: the question shows
-/// in the app state, "Allow" lets the device in (and raises no alert, it was approved here),
-/// "Refuse" leaves the other app without a library.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_recovery_through_this_app_asks_first() {
-    let (da, db, dc) = (
-        tempfile::tempdir().unwrap(),
-        tempfile::tempdir().unwrap(),
-        tempfile::tempdir().unwrap(),
-    );
-    let a = open(da.path()).await;
-    let created = a.create_library("MacBook", "keeper").await.unwrap();
-    let link = a.device_link();
 
-    let b = open(db.path()).await;
-    let (b2, link2, phrase2) = (b.clone(), link.clone(), created.phrase.clone());
-    let joining =
-        tokio::spawn(async move { b2.recover(&link2, &phrase2, "Laptop", "companion").await });
-    assert!(
-        wait(20, || async {
-            a.app_state().await.unwrap().recovery_request.is_some()
-        })
-        .await,
-        "the question reaches the app"
-    );
-    let q = a.app_state().await.unwrap().recovery_request.unwrap();
-    assert_eq!(
-        (q.device_name.as_str(), q.role.as_str()),
-        ("Laptop", "companion"),
-        "a recovering phone asks for the role it picked, not keeper"
-    );
-    a.answer_recovery(true).unwrap();
-    joining.await.unwrap().unwrap();
-    assert!(b.app_state().await.unwrap().has_library);
-    let st = a.app_state().await.unwrap();
-    assert!(st.recovery_request.is_none());
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    assert!(
-        a.app_state().await.unwrap().alerts.is_empty(),
-        "no alert for a device let in here"
-    );
-
-    let c = open(dc.path()).await;
-    let (c2, link3, phrase3) = (c.clone(), link.clone(), created.phrase.clone());
-    let refused =
-        tokio::spawn(async move { c2.recover(&link3, &phrase3, "Unknown", "keeper").await });
-    assert!(
-        wait(20, || async {
-            a.app_state().await.unwrap().recovery_request.is_some()
-        })
-        .await
-    );
-    a.answer_recovery(false).unwrap();
-    let err = refused.await.unwrap().unwrap_err();
-    assert!(format!("{err:#}").contains("not approved"), "{err:#}");
-    assert!(!c.app_state().await.unwrap().has_library);
-    assert!(
-        a.answer_recovery(true).is_err(),
-        "nothing is waiting any more"
-    );
-}
-
-/// Replacing the recovery phrase hands out a new kit once, asks for it to be saved again, and the
-/// library opens under the new root after a restart with every photo; the old phrase opens
-/// nothing (a second replacement with it fails).
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_recovery_phrase_can_be_replaced() {
-    let dir = tempfile::tempdir().unwrap();
-    let core = open(dir.path()).await;
-    let created = core.create_library("MacBook", "keeper").await.unwrap();
-    core.import_paths(&[sample("photo-gps.jpg"), sample("IMG_0001.jpg")])
-        .await
-        .unwrap();
-    core.mark_recovery_kit_saved().await.unwrap();
-    let before = core.app_state().await.unwrap().library_id;
-
-    assert!(core
-        .replace_recovery_phrase("not the phrase")
-        .await
-        .is_err());
-    let new = core.replace_recovery_phrase(&created.phrase).await.unwrap();
-    assert_ne!(new.phrase, created.phrase);
-    assert_eq!(new.phrase.split(' ').count(), 24);
-    let st = core.app_state().await.unwrap();
-    assert!(!st.recovery_kit_saved, "the new kit has to be saved again");
-    assert_ne!(st.library_id, before, "a new epoch");
-    assert!(
-        core.replace_recovery_phrase(&created.phrase).await.is_err(),
-        "the old phrase opens nothing"
-    );
-    core.shutdown().await.unwrap();
-
-    let again = open(dir.path()).await;
-    let st = again.app_state().await.unwrap();
-    assert!(st.has_library && st.membership == "member", "{st:?}");
-    assert_eq!(again.counts().await.unwrap().photos, 2);
-    assert!(again.replace_recovery_phrase(&new.phrase).await.is_ok());
-    again.shutdown().await.unwrap();
-}
 
 /// R1-05: what Settings → About shows, and the licence notices that ship with the app.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -886,66 +784,6 @@ async fn leaving_a_library_sets_its_data_aside_and_the_next_start_is_a_first_run
     assert!(b.app_state().await.unwrap().has_library);
 }
 
-/// R1-06: a security alert raised here (the phrase was replaced on another app) is handed out
-/// once for a system notification (Android's worker, the desktop app with its window hidden), and
-/// stays in the app state as a banner until dismissed.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn security_alerts_are_notified_once() {
-    let (da, db) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let a = open(da.path()).await;
-    let created = a.create_library("MacBook", "keeper").await.unwrap();
-    let b = open(db.path()).await;
-    let (b2, link, phrase) = (b.clone(), a.device_link(), created.phrase.clone());
-    let joining =
-        tokio::spawn(async move { b2.recover(&link, &phrase, "Laptop", "companion").await });
-    assert!(
-        wait(20, || async {
-            a.app_state().await.unwrap().recovery_request.is_some()
-        })
-        .await
-    );
-    a.answer_recovery(true).unwrap();
-    joining.await.unwrap().unwrap();
-    assert!(a.take_unnotified_alerts().is_empty(), "nothing yet");
-    assert!(
-        wait(20, || async {
-            b.app_state().await.unwrap().membership == "member"
-        })
-        .await,
-        "the recovered app has synced its own certificate"
-    );
-
-    b.replace_recovery_phrase(&created.phrase).await.unwrap();
-    assert!(
-        wait(20, || async {
-            a.app_state()
-                .await
-                .unwrap()
-                .alerts
-                .iter()
-                .any(|x| x.kind == "phrase_replaced")
-        })
-        .await,
-        "the other app is told the phrase was replaced"
-    );
-    let first = a.take_unnotified_alerts();
-    assert!(
-        first.iter().any(|x| x.kind == "phrase_replaced"),
-        "{first:?}"
-    );
-    assert!(a.take_unnotified_alerts().is_empty(), "once");
-    assert!(
-        a.app_state()
-            .await
-            .unwrap()
-            .alerts
-            .iter()
-            .all(|x| x.notified),
-        "still shown as a banner, marked notified"
-    );
-    a.shutdown().await.unwrap();
-    b.shutdown().await.unwrap();
-}
 
 /// R1-07: the app reads a release feed (here a local one) and shows a newer version until the
 /// banner is dismissed; turning the checks off clears it.

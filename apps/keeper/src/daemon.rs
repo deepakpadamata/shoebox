@@ -200,10 +200,10 @@ impl Shared {
                             at_ms: now,
                         },
                     ),
-                    shoebox_node::NodeEvent::RecoveryPhraseReplaced => crate::alerts::add(
+                    shoebox_node::NodeEvent::RootRotated => crate::alerts::add(
                         &storage,
                         crate::alerts::Alert {
-                            kind: "phrase_replaced".into(),
+                            kind: "root_rotated".into(),
                             device_id: String::new(),
                             device_name: String::new(),
                             at_ms: now,

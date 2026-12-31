@@ -6,7 +6,6 @@ use shoebox_core::cloud::{
 };
 use shoebox_core::identity::KeyPair;
 use shoebox_core::ids::Blake3Hash;
-use shoebox_core::recovery::RecoveryKit;
 use shoebox_core::store::LibraryId;
 use std::io::{self, Read, Write};
 
@@ -116,19 +115,12 @@ fn decrypting_reports_the_plaintext_hash_so_a_restore_can_check_it() {
 }
 
 #[test]
-fn a_restored_library_derives_the_same_secret_from_its_kit() {
-    let kit = RecoveryKit::new(LibraryId([9; 16]), 0, KeyPair::from_seed([7; 32]));
-    let from_text = RecoveryKit::from_text(&kit.to_text()).unwrap();
-    assert_eq!(kit.cloud_secret(), from_text.cloud_secret());
-    let root = RecoveryKit::root_from_phrase(&kit.phrase()).unwrap();
-    assert_eq!(CloudSecret::from_root(&root), kit.cloud_secret());
-    // The secret is not the root seed or its public key.
-    assert_ne!(kit.cloud_secret().as_bytes(), &kit.root().seed());
-    assert_ne!(kit.cloud_secret().as_bytes(), &kit.root().public_bytes());
-    // And it never prints.
-    assert!(
-        !format!("{:?}", kit.cloud_secret()).contains(&hex::encode(kit.cloud_secret().as_bytes()))
-    );
+fn a_secret_comes_from_the_root_key() {
+    let root = KeyPair::from_seed([7; 32]);
+    let secret = CloudSecret::from_root(&root);
+    assert_ne!(secret.as_bytes(), &root.seed());
+    assert_ne!(secret.as_bytes(), &root.public_bytes());
+    assert!(!format!("{:?}", secret).contains(&hex::encode(secret.as_bytes())));
 }
 
 /// Locks the format: if this changes, every blob already in a cloud stops opening.

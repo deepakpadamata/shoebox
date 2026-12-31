@@ -5,7 +5,7 @@
 
 use shoebox_node::{
     Node, NodeConfig, ALBUM_ALPN, DOC_DIGEST_ALPN, HAS_ALPN, LORO_ALPN, PAIR_ALPN, PING_ALPN,
-    RECOVER_ALPN, ROTATE_ALPN,
+    ROTATE_ALPN,
 };
 
 #[test]
@@ -14,7 +14,7 @@ fn every_protocol_name_carries_a_version() {
         LORO_ALPN,
         PAIR_ALPN,
         PING_ALPN,
-        RECOVER_ALPN,
+    
         ROTATE_ALPN,
         HAS_ALPN,
         ALBUM_ALPN,

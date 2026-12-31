@@ -276,11 +276,6 @@ enum PairingSlot {
 
 type PendingAnswer = Mutex<PairingSlot>;
 
-/// A recovery through this device waiting for its person's answer.
-struct PendingRecovery {
-    question: crate::types::RecoveryQuestion,
-    answer: oneshot::Sender<bool>,
-}
 
 pub struct AppCore {
     dir: PathBuf,
@@ -295,9 +290,6 @@ pub struct AppCore {
     file: Mutex<AppFile>,
     events: broadcast::Sender<AppEvent>,
     pending_pairing: PendingAnswer,
-    pending_recovery: Mutex<Option<PendingRecovery>>,
-    /// Devices this person let in (a recovery approved here): no alert for those.
-    approved_recoveries: Mutex<Vec<shoebox_core::ids::EndpointId>>,
     /// A newer release the last check found.
     update: Mutex<Option<crate::types::UpdateInfo>>,
     pub(crate) photo_source: Mutex<Option<Arc<dyn crate::photos_source::PhotoSource>>>,
@@ -432,7 +424,7 @@ impl AppCore {
                 if file.ticket.is_some() && store.load("endpoint-key")?.is_none() {
                     bail!(
                         "This device's key is missing, so it cannot rejoin its library as the same device. \
-                         Restore it with the recovery phrase (\"I lost my devices\" when starting fresh)."
+                         Pair again from a surviving device."
                     );
                 }
                 let secret = store.load_or_create("endpoint-key")?;
@@ -452,8 +444,6 @@ impl AppCore {
             file: Mutex::new(file),
             events,
             pending_pairing: Mutex::new(PairingSlot::Idle),
-            pending_recovery: Mutex::new(None),
-            approved_recoveries: Mutex::new(vec![]),
             update: Mutex::new(None),
             photo_source: Mutex::new(None),
             backup: tokio::sync::Mutex::new(backup_state),
@@ -532,18 +522,6 @@ impl AppCore {
         self.node.shutdown().await
     }
 
-    /// Replace the recovery phrase (the library's root key), for when the current one may have
-    /// leaked. Every current member follows; the old phrase opens nothing any more. What comes
-    /// back is the only copy of the new kit.
-    pub async fn replace_recovery_phrase(&self, phrase: &str) -> Result<CreatedLibrary> {
-        let ln = self.ln().await?;
-        let kit = ln.rotate_root(phrase.trim()).await?;
-        Ok(CreatedLibrary {
-            phrase: kit.phrase(),
-            kit_text: kit.to_text(),
-            library_id: hex::encode(ln.library_id().0),
-        })
-    }
 
     /// Look for a newer release every 12 hours while the app runs (R1-07), unless turned off or
     /// no feed exists yet.
@@ -626,10 +604,6 @@ impl AppCore {
         include_str!("../../THIRD-PARTY-LICENSES.txt")
     }
 
-    /// The link another device needs to recover through this one (`shoebox-peer1…`).
-    pub fn device_link(&self) -> String {
-        shoebox_node::PeerLink(shoebox_node::from_endpoint_addr(&self.node.addr())).to_string()
-    }
 
     pub(crate) fn device_name(&self) -> String {
         self.file.lock().unwrap().device_name.clone()
@@ -696,23 +670,8 @@ impl AppCore {
                         Some(AppEvent::PairingFailed { reason })
                     }
                     NodeEvent::RemovedFromLibrary => Some(AppEvent::RemovedFromLibrary),
-                    NodeEvent::RecoveryPhraseReplaced => {
-                        {
-                            let mut f = core.file.lock().unwrap();
-                            f.alerts.retain(|a| a.kind != "phrase_replaced");
-                            f.alerts.push(crate::types::SecurityAlert {
-                                kind: "phrase_replaced".into(),
-                                device_id: String::new(),
-                                device_name: String::new(),
-                                at_ms: now_ms() as f64,
-                                notified: false,
-                            });
-                        }
-                        let _ = core.save();
-                        Some(AppEvent::SecurityChanged)
-                    }
                     NodeEvent::AdminAdded { device, name } => {
-                        if core.approved_recoveries.lock().unwrap().contains(&device) {
+                        if false {
                             None
                         } else {
                             let id = hex::encode(device.0);
@@ -894,9 +853,6 @@ impl AppCore {
             ln.add_peer(peer.clone())?;
         }
         ln.enforce_membership().await?;
-        // Ask before letting a recovery through. With nobody to answer (the headless Android
-        // worker) the question times out and the recovery is refused.
-        ln.set_recovery_approval(Some(self.recovery_decider()));
         if self.opts.background {
             ln.start_fetcher(FetcherConfig::default());
             ln.start_maintenance(MaintenanceConfig::default());
@@ -994,8 +950,7 @@ impl AppCore {
         self.save()
     }
 
-    /// Create a new library on this device. The root key exists only for the duration of this
-    /// call: what comes back (phrase and printable kit) is the only copy.
+    /// Create a new library on this device.
     pub async fn create_library(
         self: &Arc<Self>,
         device_name: &str,
@@ -1011,8 +966,7 @@ impl AppCore {
         let (library, cap) = backend.create_library(&root.root_public()).await?;
         let ln = LibraryNode::new(self.node.clone(), Arc::new(library), SystemClock)
             .with_capability(cap.clone());
-        let kit = ln.create_identity(&root, role, device_name).await?;
-        drop(root);
+        ln.create_identity(&root, role, device_name).await?;
         let ticket = LibraryTicket {
             cap: cap.clone(),
             peers: vec![],
@@ -1021,8 +975,6 @@ impl AppCore {
         drop(ln);
         self.attach(ticket).await?;
         Ok(CreatedLibrary {
-            phrase: kit.phrase(),
-            kit_text: kit.to_text(),
             library_id: hex::encode(cap.library.0),
         })
     }
@@ -1049,34 +1001,6 @@ impl AppCore {
         Ok(())
     }
 
-    /// Rejoin a library with the recovery phrase through a surviving device (`shoebox-peer1…`), as
-    /// `role` (a phone rejoins as a companion, not a keeper that fetches every original).
-    pub async fn recover(
-        self: &Arc<Self>,
-        link: &str,
-        phrase: &str,
-        device_name: &str,
-        role: &str,
-    ) -> Result<()> {
-        ensure!(
-            self.library.read().await.is_none(),
-            "this device already has a library"
-        );
-        let role = parse_role(role)?;
-        let link: shoebox_node::PeerLink = link.parse().map_err(|e| anyhow!("{e}"))?;
-        let now = now_ms();
-        let grant = self
-            .node
-            .recover(&link, phrase, role, device_name, now)
-            .await?;
-        let ticket = LibraryTicket {
-            cap: grant.cap,
-            peers: grant.peers,
-        };
-        self.remember(&ticket, device_name, role)?;
-        self.attach(ticket).await?;
-        Ok(())
-    }
 
     fn pairing_decider(self: &Arc<Self>) -> DecideFn {
         let weak = Arc::downgrade(self);
@@ -1104,53 +1028,6 @@ impl AppCore {
         })
     }
 
-    fn recovery_decider(self: &Arc<Self>) -> shoebox_node::RecoveryDecideFn {
-        let weak = Arc::downgrade(self);
-        Arc::new(move |req: shoebox_node::RecoveryRequest| {
-            let weak = weak.clone();
-            Box::pin(async move {
-                let Some(core) = weak.upgrade() else {
-                    return false;
-                };
-                let (tx, rx) = oneshot::channel();
-                *core.pending_recovery.lock().unwrap() = Some(PendingRecovery {
-                    question: crate::types::RecoveryQuestion {
-                        device_id: hex::encode(req.device.0),
-                        device_name: req.name.clone(),
-                        role: role_name(req.role).into(),
-                    },
-                    answer: tx,
-                });
-                core.emit(AppEvent::SecurityChanged);
-                // The node gives up after two minutes; so does the question.
-                let allowed = matches!(rx.await, Ok(true));
-                if allowed {
-                    core.approved_recoveries.lock().unwrap().push(req.device);
-                }
-                if core
-                    .pending_recovery
-                    .lock()
-                    .unwrap()
-                    .as_ref()
-                    .is_some_and(|p| p.question.device_id == hex::encode(req.device.0))
-                {
-                    *core.pending_recovery.lock().unwrap() = None;
-                }
-                core.emit(AppEvent::SecurityChanged);
-                allowed
-            })
-        })
-    }
-
-    /// Answer the recovery waiting on this device (`accept`: let that device in).
-    pub fn answer_recovery(&self, accept: bool) -> Result<()> {
-        let pending = self.pending_recovery.lock().unwrap().take();
-        let pending = pending.filter(|p| !p.answer.is_closed()).ok_or_else(|| {
-            anyhow!("no recovery is waiting for an answer (it may have timed out)")
-        })?;
-        let _ = pending.answer.send(accept);
-        Ok(())
-    }
 
     /// Alerts no system notification was shown for yet, marked as shown now (R1-06): the caller
     /// shows them (Android's background worker, the desktop tray app with its window hidden).
@@ -1240,14 +1117,6 @@ impl AppCore {
                 .clone()
                 .filter(|u| Some(&u.version) != dismissed.as_ref())
         };
-        // A question nobody waits for any more (the node gave up) is not shown.
-        let recovery_request = self
-            .pending_recovery
-            .lock()
-            .unwrap()
-            .as_ref()
-            .filter(|p| !p.answer.is_closed())
-            .map(|p| p.question.clone());
         let guard = self.library.read().await;
         Ok(match guard.as_ref() {
             None => AppState {
@@ -1256,10 +1125,8 @@ impl AppCore {
                 device_id,
                 role,
                 membership: "unknown".into(),
-                recovery_kit_saved: false,
                 library_id: None,
                 alerts: vec![],
-                recovery_request: None,
                 update,
             },
             Some(ln) => AppState {
@@ -1268,17 +1135,11 @@ impl AppCore {
                 device_id,
                 role,
                 membership: format!("{:?}", ln.membership().await?).to_lowercase(),
-                recovery_kit_saved: ln.recovery_kit_saved().await?,
                 library_id: Some(hex::encode(ln.library_id().0)),
                 alerts,
-                recovery_request,
                 update,
             },
         })
-    }
-
-    pub async fn mark_recovery_kit_saved(&self) -> Result<()> {
-        self.ln().await?.set_recovery_kit_saved(true).await
     }
 
     // ---------- timeline ----------
@@ -2293,32 +2154,19 @@ impl AppCore {
     }
 
     /// Give a device another role. Any device may do this, with or without the phrase.
-    pub async fn set_device_role(&self, id: &str, role: &str, phrase: Option<&str>) -> Result<()> {
+    pub async fn set_device_role(&self, id: &str, role: &str) -> Result<()> {
         let ln = self.ln().await?;
         let (device, role) = (parse_device(id)?, parse_role(role)?);
-        match phrase.map(str::trim).filter(|p| !p.is_empty()) {
-            Some(phrase) => {
-                ln.set_device_role_with_phrase(phrase, &device, role)
-                    .await?
-            }
-            None => ln.set_device_role(&device, role).await?,
-        }
+        ln.set_device_role(&device, role).await?;
         self.emit(AppEvent::DevicesChanged);
         Ok(())
     }
 
     /// Revoke a device and move the library to a new epoch. Any device may do this.
-    pub async fn revoke_device(&self, id: &str, phrase: Option<&str>) -> Result<()> {
+    pub async fn revoke_device(&self, id: &str) -> Result<()> {
         let ln = self.ln().await?;
         let device = parse_device(id)?;
-        match phrase.map(str::trim).filter(|p| !p.is_empty()) {
-            Some(phrase) => {
-                ln.revoke_and_rotate_with_phrase(phrase, &device).await?;
-            }
-            None => {
-                ln.revoke_and_rotate(&device).await?;
-            }
-        }
+        ln.revoke_and_rotate(&device).await?;
         Ok(())
     }
 

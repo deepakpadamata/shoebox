@@ -192,15 +192,13 @@ async fn roles_can_change_and_devices_follow_their_certificate() {
     assert!(saw, "RoleChanged was emitted for the app to persist");
 
     // With the recovery phrase a device that is no admin can change a role (here its own).
-    let phrase =
-        shoebox_core::recovery::RecoveryKit::new(rig.cap.library, 0, rig.root.clone()).phrase();
     nodes[1]
-        .set_device_role_with_phrase(&phrase, &phone, Role::Companion)
+        .set_device_role_with_root(&rig.root, &phone, Role::Companion)
         .await
         .unwrap();
     assert_eq!(c.node(1).config().role, Role::Companion, "follows at once");
     assert!(nodes[1]
-        .set_device_role_with_phrase("not the phrase", &phone, Role::Keeper)
+        .set_device_role_with_root(&shoebox_core::identity::KeyPair::generate(), &phone, Role::Keeper)
         .await
         .is_err());
 
@@ -280,7 +278,7 @@ async fn changes_reach_devices_known_only_from_the_device_list() {
 /// change needing the phrase. The new admin pairs and changes roles on its own; a wrong phrase
 /// changes nothing; the other devices alert on the new admin.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_phrase_makes_another_device_an_admin() {
+async fn the_root_key_makes_another_device_an_admin() {
     let c = Cluster::with_roles(&[Role::Keeper, Role::Companion, Role::Companion])
         .await
         .unwrap();
@@ -302,11 +300,10 @@ async fn the_phrase_makes_another_device_an_admin() {
     // Node 0 has synced, so it alerts on admins from now on.
     tokio::time::sleep(Duration::from_secs(2)).await;
     let (phone, other) = (core_id(&c, 1), core_id(&c, 2));
-    let phrase =
-        shoebox_core::recovery::RecoveryKit::new(rig.cap.library, 0, rig.root.clone()).phrase();
+    let root = rig.root.clone();
 
     assert!(nodes[1]
-        .make_admin_with_phrase("not the phrase", &phone)
+        .make_admin_with_root(&shoebox_core::identity::KeyPair::generate(), &phone)
         .await
         .is_err());
     assert!(
@@ -318,7 +315,7 @@ async fn the_phrase_makes_another_device_an_admin() {
     );
 
     nodes[1]
-        .make_admin_with_phrase(&phrase, &phone)
+        .make_admin_with_root(&root, &phone)
         .await
         .unwrap();
     nodes[1]
@@ -335,7 +332,7 @@ async fn the_phrase_makes_another_device_an_admin() {
         .is_ok());
     // Again: nothing changes.
     nodes[1]
-        .make_admin_with_phrase(&phrase, &phone)
+        .make_admin_with_root(&root, &phone)
         .await
         .unwrap();
     wait_until(Duration::from_secs(20), || async {

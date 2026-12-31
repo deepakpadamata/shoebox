@@ -12,8 +12,7 @@ describe('settings filter', () => {
     expect(filterGroups('zzzz')).toEqual([]);
   });
   it('needs every word', () => {
-    expect(filterGroups('recovery phrase').map((g) => g.id).sort()).toEqual(['advanced', 'recovery']);
-    expect(filterGroups('recovery theme')).toEqual([]);
+    expect(filterGroups('recovery phrase')).toEqual([]);
   });
   it('titles a group by id', () => {
     expect(groupTitle('advanced')).toBe('Advanced');

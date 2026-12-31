@@ -70,7 +70,6 @@ pub const PING_ALPN: &[u8] = b"shoebox/ping/0";
 /// ALPN of the pairing protocol (M2-04). Open to devices that are not in the device list yet.
 pub const PAIR_ALPN: &[u8] = b"shoebox/pair/0";
 /// ALPN of the root-key recovery handshake (M2-02/A-060). Open to devices that are not listed.
-pub const RECOVER_ALPN: &[u8] = b"shoebox/recover/0";
 /// ALPN a shared-album joiner uses to present its invitation to the inviter (M5). Open to
 /// devices that are not listed.
 pub const ALBUM_ALPN: &[u8] = b"shoebox/album/0";
@@ -131,7 +130,7 @@ pub enum NodeEvent {
     RemovedFromLibrary,
     /// A device rejoined the library with the recovery phrase through this one (after approval,
     /// where this device asks). It is now an admin.
-    RecoveryJoined {
+    DeviceJoined {
         device: shoebox_core::ids::EndpointId,
         name: String,
     },
@@ -143,7 +142,7 @@ pub enum NodeEvent {
     },
     /// This device followed a root handover: the library's recovery phrase was replaced on
     /// another device, and the old phrase no longer opens it.
-    RecoveryPhraseReplaced,
+    RootRotated,
     /// This device's certified role changed (an admin or the recovery phrase changed it); the
     /// node already follows it. Persist it where the app keeps its settings.
     RoleChanged {
@@ -297,7 +296,6 @@ impl PeerTracker {
     fn open_to_outsiders(&self, id: &EndpointId, alpn: &[u8]) -> bool {
         alpn == PAIR_ALPN
             || alpn == WEBVIEW_ALPN
-            || alpn == RECOVER_ALPN
             || alpn == ALBUM_ALPN
             || alpn == crate::doc_digest::DOC_DIGEST_ALPN
             || alpn == DOCS_ALPN
@@ -457,7 +455,6 @@ struct Inner {
     pub(crate) pair_slot: crate::pairing::PairSlot,
     loro_slot: crate::ext::ExtSlot,
     rotate_slot: crate::ext::ExtSlot,
-    recover_slot: crate::ext::ExtSlot,
     album_slot: crate::ext::ExtSlot,
     webview_slot: crate::ext::ExtSlot,
     /// Most recent measured round-trip time per peer.
@@ -554,7 +551,6 @@ impl Node {
         let pair_slot = crate::pairing::PairSlot::default();
         let loro_slot = crate::ext::ExtSlot::default();
         let rotate_slot = crate::ext::ExtSlot::default();
-        let recover_slot = crate::ext::ExtSlot::default();
         let album_slot = crate::ext::ExtSlot::default();
         let webview_slot = crate::ext::ExtSlot::default();
         let id = secret.public();
@@ -665,7 +661,6 @@ impl Node {
                 .accept(GOSSIP_ALPN, gossip.clone())
                 .accept(DOCS_ALPN, docs.clone())
                 .accept(PING_ALPN, Ping)
-                .accept(RECOVER_ALPN, crate::ext::ExtProtocol(recover_slot.clone()))
                 .accept(ALBUM_ALPN, crate::ext::ExtProtocol(album_slot.clone()))
                 .accept(ROTATE_ALPN, crate::ext::ExtProtocol(rotate_slot.clone()))
                 .accept(LORO_ALPN, crate::ext::ExtProtocol(loro_slot.clone()))
@@ -701,7 +696,6 @@ impl Node {
                     pair_slot,
                     loro_slot,
                     rotate_slot,
-                    recover_slot,
                     album_slot,
                     webview_slot,
                     rtts: Mutex::new(HashMap::new()),
@@ -723,9 +717,6 @@ impl Node {
         shoebox_core::identity::KeyPair::from_seed(self.inner.secret_seed)
     }
 
-    pub(crate) fn recover_slot(&self) -> &crate::ext::ExtSlot {
-        &self.inner.recover_slot
-    }
 
     /// Where a library node registers its rotation-notice handler.
     pub(crate) fn rotate_slot(&self) -> &crate::ext::ExtSlot {

@@ -155,21 +155,14 @@ export const api = {
   appState: () => call<AppState>('app_state'),
   createLibrary: (device_name: string, role: string) => call<CreatedLibrary>('create_library', { device_name, role }),
   join: (ticket: string, device_name: string) => call<{}>('join', { ticket, device_name }),
-  recover: (link: string, phrase: string, device_name: string, role: string) =>
-    call<{}>('recover', { link, phrase, device_name, role }),
   confirmPairing: (accept: boolean) => call<{}>('confirm_pairing', { accept }),
-  /** Let in (or refuse) the device rejoining through this one with the recovery phrase. */
   about: () => call<AboutInfo>('about'),
   checkForUpdate: () => call<UpdateInfo | null>('check_for_update'),
   dismissUpdate: () => call<{}>('dismiss_update'),
   setUpdateChecks: (on: boolean) => call<{}>('set_update_checks', { on }),
   thirdPartyLicences: () => call<string>('third_party_licences'),
-  answerRecovery: (accept: boolean) => call<{}>('answer_recovery', { accept }),
-  /** Make a new recovery phrase; `phrase` is the current one. The result is the only copy. */
-  replaceRecoveryPhrase: (phrase: string) => call<CreatedLibrary>('replace_recovery_phrase', { phrase }),
   dismissAlert: (device_id: string) => call<{}>('dismiss_alert', { device_id }),
   pairStart: (role: string) => call<PairStart>('pair_start', { role }),
-  markRecoveryKitSaved: () => call<{}>('mark_recovery_kit_saved'),
   libraryPage: (cursor: PageCursor | null, limit = 500) => call<PhotoPage>('library_page', { cursor, limit }),
   search: (text: string, cursor: number | null, limit: number, tz_offset_min: number) =>
     call<SearchPage>('search', { text, cursor, limit, tz_offset_min }),
@@ -223,8 +216,8 @@ export const api = {
   deviceStorage: () => call<DeviceStorageInfo[]>('device_storage'),
   /** What this device is downloading and sending right now, and what it still has to fetch. */
   transfers: () => call<Transfers>('transfers'),
-  revokeDevice: (id: string) => call<{}>('revoke_device', { id, phrase: null }),
-  setDeviceRole: (id: string, role: string) => call<{}>('set_device_role', { id, role, phrase: null }),
+  revokeDevice: (id: string) => call<{}>('revoke_device', { id }),
+  setDeviceRole: (id: string, role: string) => call<{}>('set_device_role', { id, role }),
   health: () => call<Health>('health'),
   safetyStatus: () => call<SafetyStatus>('safety_status'),
   freeUpSpace: (dry_run: boolean) => call<FreeUpReport>('free_up_space', { dry_run }),

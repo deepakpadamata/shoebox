@@ -44,10 +44,8 @@ Shared album (one namespace per album) ── written by members with "can add"
 ## Identity (decision #9)
 
 - Each device has its own iroh endpoint key. Keys are never shared between devices.
-- The **library root key** lives in the recovery kit (and, optionally, on the first device). It signs
-  `devices/` entries: additions and revocations. Peers only accept library writes from devices in the signed list.
-- Recovery = restore the root key on a new device → sign it into the list → sync from any surviving holder.
-- Open: whether day-to-day pairing needs the root key on hand, or whether existing devices can co-sign
+- The **library root key** is stored on every device (`root-key` setting, seed). It signs `devices/` entries: additions and revocations. Peers only accept library writes from devices in the signed list.
+- There is no recovery kit or phrase: if every device is lost, the library identity is lost; a surviving device re-signs, revokes and rotates with its stored root key.
   (e.g. a delegated "admin" cert per device).
 
 ## Flows

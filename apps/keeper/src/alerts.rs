@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Alert {
-    /// `admin_added` or `phrase_replaced`.
+    /// `device_added`.
     pub kind: String,
-    /// The new admin (empty for `phrase_replaced`).
+    /// The new device.
     pub device_id: String,
     pub device_name: String,
     pub at_ms: u64,

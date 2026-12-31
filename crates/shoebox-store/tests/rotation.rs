@@ -120,7 +120,7 @@ async fn only_admins_can_rotate_and_forged_notices_are_ignored() {
 /// remove the real admin too); the recovery phrase can. Devices the thief had certified stay, and a
 /// member that already followed the thief's own rotation switches to the real one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_stolen_admin_is_removed_with_the_recovery_phrase() {
+async fn a_stolen_admin_is_removed_with_the_root_key() {
     use shoebox_core::identity::{issue_admin_cert, issue_device_cert};
     use shoebox_core::Hlc;
     // 0: the real admin, 1: the stolen admin phone, 2: a member that is away, 3: a device the
@@ -205,7 +205,7 @@ async fn a_stolen_admin_is_removed_with_the_recovery_phrase() {
     c.partition(0, 1);
     c.partition(1, 3);
     let real_notice = nodes[0]
-        .revoke_and_rotate_with_phrase(&rig_phrase(&rig), &thief)
+        .revoke_and_rotate_with_root(&rig_root(&rig), &thief)
         .await
         .unwrap();
     let list = nodes[0].store().device_list().await.unwrap();
@@ -249,16 +249,14 @@ async fn a_stolen_admin_is_removed_with_the_recovery_phrase() {
     c.shutdown().await;
 }
 
-fn rig_phrase(rig: &Rig) -> String {
-    shoebox_core::recovery::RecoveryKit::new(rig.cap.library, 0, rig.root.clone()).phrase()
-}
+fn rig_root(rig: &Rig) -> shoebox_core::identity::KeyPair { rig.root.clone() }
 
 /// Root rotation (the recovery phrase may have leaked): a device that is no admin, with the
 /// current phrase, hands the library over to a new root. Everyone who is a member now follows,
 /// also one that was away; the photos are still there; the old phrase opens nothing any more and
 /// the new one does.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_root_key_can_be_replaced_and_the_old_phrase_stops_working() {
+async fn the_root_key_can_be_replaced() {
     let c = Cluster::new(3).await.unwrap();
     let (rig, nodes) =
         library_nodes_roles(&c, &[Role::Keeper, Role::Companion, Role::Companion]).await;
@@ -271,8 +269,9 @@ async fn the_root_key_can_be_replaced_and_the_old_phrase_stops_working() {
     })
     .await
     .expect("in sync");
-    let old_phrase = rig_phrase(&rig);
-    let old_root = rig.cap.root;
+    let old_root = rig.root.clone();
+    nodes[1].store().put_setting("root-key", old_root.seed().to_vec()).await.unwrap();
+
 
     c.take_offline(2);
     let replaced = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -280,19 +279,14 @@ async fn the_root_key_can_be_replaced_and_the_old_phrase_stops_working() {
     let flag = replaced.clone();
     tokio::spawn(async move {
         while let Ok(ev) = events.recv().await {
-            if ev == shoebox_node::NodeEvent::RecoveryPhraseReplaced {
+            if ev == shoebox_node::NodeEvent::RootRotated {
                 flag.store(true, std::sync::atomic::Ordering::SeqCst);
             }
         }
     });
-    let kit = nodes[1].rotate_root(&old_phrase).await.unwrap();
-    assert_ne!(kit.phrase(), old_phrase);
-    let new_root = kit.root().root_public();
-    assert_ne!(new_root, old_root);
-    assert!(
-        !nodes[1].recovery_kit_saved().await.unwrap(),
-        "the new kit still has to be saved"
-    );
+    nodes[1].rotate_root().await.unwrap();
+    let new_root = nodes[1].root_key().await.unwrap().root_public();
+    assert_ne!(new_root, old_root.root_public());
 
     // Node 0 follows at once; everything there is certified by the new root.
     wait_until(Duration::from_secs(20), || async {
@@ -305,7 +299,7 @@ async fn the_root_key_can_be_replaced_and_the_old_phrase_stops_working() {
         replaced.load(std::sync::atomic::Ordering::SeqCst)
     })
     .await
-    .expect("a following device is told the phrase was replaced");
+    .expect("a following device is told the root rotated");
     wait_until(Duration::from_secs(20), || async {
         let l = nodes[0].store().device_list().await.unwrap();
         l.devices.len() == 3
@@ -319,7 +313,7 @@ async fn the_root_key_can_be_replaced_and_the_old_phrase_stops_working() {
     assert!(admins.iter().any(|a| a.admin == core_id(&c, 0)));
     assert!(
         admins.iter().any(|a| a.admin == core_id(&c, 1)),
-        "the device that held the phrase became an admin"
+        "the device that held the root became an admin"
     );
     assert!(nodes[0].store().photo(&hash(1)).await.unwrap().is_some());
 
@@ -332,26 +326,6 @@ async fn the_root_key_can_be_replaced_and_the_old_phrase_stops_working() {
     .await
     .expect("the away device follows and keeps the photos");
 
-    // The old phrase opens nothing: no recovery, no removal. The new one works.
-    let o = Cluster::new(1).await.unwrap();
-    o.node(0).add_peer_addr(c.node(0).addr());
-    c.node(0).add_peer_addr(o.node(0).addr());
-    let link = nodes[0].peer_link();
-    let err = o
-        .node(0)
-        .recover(&link, &old_phrase, Role::Keeper, "x", c.clock().now_ms())
-        .await
-        .unwrap_err();
-    assert!(format!("{err:#}").contains("rejected"), "{err:#}");
-    assert!(nodes[0]
-        .revoke_and_rotate_with_phrase(&old_phrase, &core_id(&c, 2))
-        .await
-        .is_err());
-    o.node(0)
-        .recover(&link, &kit.phrase(), Role::Keeper, "y", c.clock().now_ms())
-        .await
-        .unwrap();
-    o.shutdown().await;
     c.shutdown().await;
 }
 
@@ -365,13 +339,14 @@ async fn the_first_valid_handover_wins() {
     for n in &nodes {
         n.enforce_membership().await.unwrap();
     }
-    let phrase = rig_phrase(&rig);
+    let root = rig.root.clone();
+    for n in &nodes { n.store().put_setting("root-key", root.seed().to_vec()).await.unwrap(); }
     // Two holders of the phrase act at once, each unaware of the other; node 2 hears neither yet.
     c.partition(0, 1);
     c.partition(0, 2);
     c.partition(1, 2);
-    nodes[0].rotate_root(&phrase).await.unwrap();
-    nodes[1].rotate_root(&phrase).await.unwrap();
+    nodes[0].rotate_root().await.unwrap();
+    nodes[1].rotate_root().await.unwrap();
     let ours = nodes[0].epoch_notice().unwrap();
     let theirs = nodes[1].epoch_notice().unwrap();
     assert_ne!(ours.new_cap().library, theirs.new_cap().library);

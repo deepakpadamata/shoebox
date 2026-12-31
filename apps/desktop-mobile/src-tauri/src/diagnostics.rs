@@ -224,11 +224,10 @@ impl AppCore {
         let state = self.app_state().await?;
         let _ = writeln!(
             out,
-            "device: {} role={} membership={} recovery_kit_saved={}",
+            "device: {} role={} membership={}",
             short(&state.device_id),
             state.role,
-            state.membership,
-            state.recovery_kit_saved
+            state.membership
         );
         if state.has_library {
             let c = self.counts().await?;

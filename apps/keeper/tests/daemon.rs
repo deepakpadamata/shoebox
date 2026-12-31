@@ -307,88 +307,6 @@ async fn a_keeper_follows_a_rotation_and_rejoins_the_new_library_after_a_restart
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_unpaired_keeper_recovers_with_the_phrase_through_a_surviving_device() {
-    let dir = tempfile::tempdir().unwrap();
-    let node = Node::open(NodeConfig::local_only(
-        dir.path().join("survivor"),
-        "laptop",
-    ))
-    .await
-    .unwrap();
-    let backend = HybridBackend::for_node(node.clone(), SystemClock);
-    let root = KeyPair::generate();
-    let (lib, cap) = backend.create_library(&root.root_public()).await.unwrap();
-    let ln = LibraryNode::new(node.clone(), Arc::new(lib), SystemClock).with_capability(cap);
-    let kit = ln
-        .create_identity(&root, Role::Companion, "laptop")
-        .await
-        .unwrap();
-    let samples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/samples");
-    ln.import_paths(&[samples.join("photo-gps.jpg")], ImportOptions::default())
-        .await
-        .unwrap();
-
-    let d = Daemon::start(opts(dir.path())).await.unwrap();
-    let mut c = Client::connect(d.control_path()).await.unwrap();
-    let link = ln.peer_link().to_string();
-    let err = c
-        .call_raw(
-            serde_json::json!({"cmd":"recover","from":link,"phrase":"wrong words","name":"pi"}),
-        )
-        .await
-        .unwrap_err();
-    assert!(format!("{err:#}").contains("24-word"), "{err:#}");
-    let done = c
-        .call_raw(
-            serde_json::json!({"cmd":"recover","from":link,"phrase":kit.phrase(),"name":"garage"}),
-        )
-        .await
-        .unwrap();
-    assert_eq!(done["library"].as_str().unwrap().len(), 32);
-    assert!(
-        wait_for(30, || async {
-            let s = Client::connect(d.control_path())
-                .await
-                .unwrap()
-                .status()
-                .await
-                .unwrap();
-            s["paired"] == true
-                && s["library"]["photos"] == 1
-                && s["library"]["held_originals"] == 1
-        })
-        .await,
-        "the recovered keeper syncs the library and fetches the original"
-    );
-    // The name given to `recover` is the keeper's name from then on, as with `pair` (found on
-    // nest, R1-10: it stayed the name the daemon started with).
-    let mut c = Client::connect(d.control_path()).await.unwrap();
-    assert_eq!(c.status().await.unwrap()["name"], "garage");
-    let devices = c
-        .call_raw(serde_json::json!({"cmd":"devices"}))
-        .await
-        .unwrap();
-    let me = devices["devices"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|d| d["self"] == true)
-        .unwrap();
-    assert_eq!(me["name"], "garage");
-    let saved = std::fs::read_to_string(dir.path().join("keeper/keeper.json")).unwrap();
-    assert!(saved.contains("\"garage\""), "{saved}");
-    // It can print its own link for the next recovery.
-    let a = Client::connect(d.control_path())
-        .await
-        .unwrap()
-        .call_raw(serde_json::json!({"cmd":"address"}))
-        .await
-        .unwrap();
-    assert!(a["link"].as_str().unwrap().starts_with("shoebox-peer1"));
-    d.shutdown().await.unwrap();
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_keeper_joins_an_album_and_keeps_every_original_when_told_to() {
     use shoebox_core::model::SharedItem;
     let dir = tempfile::tempdir().unwrap();
@@ -503,10 +421,7 @@ async fn security_alerts_wait_in_status_until_acknowledged() {
     let root = KeyPair::generate();
     let (lib, cap) = backend.create_library(&root.root_public()).await.unwrap();
     let ln = LibraryNode::new(node.clone(), Arc::new(lib), SystemClock).with_capability(cap);
-    let kit = ln
-        .create_identity(&root, Role::Companion, "laptop")
-        .await
-        .unwrap();
+    ln.create_identity(&root, Role::Companion, "laptop").await.unwrap();
     ln.enforce_membership().await.unwrap();
     let ticket = ln
         .start_pairing(Role::Keeper, Duration::from_secs(300), accept())
@@ -535,12 +450,12 @@ async fn security_alerts_wait_in_status_until_acknowledged() {
     tokio::time::sleep(Duration::from_secs(2)).await;
     assert_eq!(status().await["alerts"], serde_json::json!([]));
 
-    ln.rotate_root(&kit.phrase()).await.unwrap();
+    ln.rotate_root().await.unwrap();
     assert!(
         wait_for(30, || async {
             status().await["alerts"]
                 .as_array()
-                .is_some_and(|a| a.iter().any(|x| x["kind"] == "phrase_replaced"))
+                .is_some_and(|a| a.iter().any(|x| x["kind"] == "root_rotated"))
         })
         .await,
         "the keeper reports that the phrase was replaced"
@@ -621,11 +536,7 @@ async fn the_keeper_manages_devices_from_its_command_line() {
     let root = KeyPair::generate();
     let (lib, cap) = backend.create_library(&root.root_public()).await.unwrap();
     let ln = LibraryNode::new(node.clone(), Arc::new(lib), SystemClock).with_capability(cap);
-    let kit = ln
-        .create_identity(&root, Role::Companion, "laptop")
-        .await
-        .unwrap();
-    let phrase = kit.phrase();
+    ln.create_identity(&root, Role::Companion, "laptop").await.unwrap();
 
     let ticket = ln
         .start_pairing(Role::Keeper, Duration::from_secs(300), accept())
@@ -685,12 +596,12 @@ async fn the_keeper_manages_devices_from_its_command_line() {
         "the role change reaches the keeper's view"
     );
     let err =
-        call(serde_json::json!({"cmd":"role","device":"nobody","role":"viewer","phrase":phrase}))
+        call(serde_json::json!({"cmd":"role","device":"nobody","role":"viewer"}))
             .await
             .unwrap_err();
     assert!(format!("{err:#}").contains("no device matches"), "{err:#}");
     let err =
-        call(serde_json::json!({"cmd":"role","device":"phone","role":"boss","phrase":phrase}))
+        call(serde_json::json!({"cmd":"role","device":"phone","role":"boss"}))
             .await
             .unwrap_err();
     assert!(
@@ -742,21 +653,6 @@ async fn the_keeper_manages_devices_from_its_command_line() {
         "removing a device moves the library to a new epoch"
     );
 
-    // Replacing the phrase needs the current one and retires it.
-    let err = call(serde_json::json!({"cmd":"replace_phrase","phrase":"wrong words"}))
-        .await
-        .unwrap_err();
-    assert!(!format!("{err:#}").is_empty());
-    let new = call(serde_json::json!({"cmd":"replace_phrase","phrase":phrase}))
-        .await
-        .unwrap();
-    let new_phrase = new["phrase"].as_str().unwrap().to_string();
-    assert_eq!(new_phrase.split_whitespace().count(), 24);
-    assert_ne!(new_phrase, phrase);
-    call(serde_json::json!({"cmd":"replace_phrase","phrase":phrase}))
-        .await
-        .unwrap_err();
-    d.shutdown().await.unwrap();
     phone.shutdown().await.ok();
 }
 
@@ -773,10 +669,7 @@ async fn the_keeper_adds_a_device_with_a_pairing_string() {
     let root = KeyPair::generate();
     let (lib, cap) = backend.create_library(&root.root_public()).await.unwrap();
     let ln = LibraryNode::new(node.clone(), Arc::new(lib), SystemClock).with_capability(cap);
-    let kit = ln
-        .create_identity(&root, Role::Companion, "laptop")
-        .await
-        .unwrap();
+    ln.create_identity(&root, Role::Companion, "laptop").await.unwrap();
     let ticket = ln
         .start_pairing(Role::Keeper, Duration::from_secs(300), accept())
         .await

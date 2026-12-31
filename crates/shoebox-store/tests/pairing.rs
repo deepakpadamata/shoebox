@@ -207,7 +207,7 @@ async fn failed_attempts_are_rate_limited() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn only_admins_can_start_pairing() {
+async fn any_device_can_start_pairing() {
     let c = Cluster::new(1).await.unwrap();
     let backend = HybridBackend::for_node(c.node(0).clone(), c.clock().clone());
     let (lib, cap) = backend
@@ -218,9 +218,8 @@ async fn only_admins_can_start_pairing() {
         LibraryNode::with_sync_config(c.node(0).clone(), Arc::new(lib), c.clock().clone(), fast())
             .with_capability(cap);
     let (d, _) = decider(true);
-    assert!(ln
-        .start_pairing(Role::Companion, Duration::from_secs(60), d)
+    ln.start_pairing(Role::Companion, Duration::from_secs(60), d)
         .await
-        .is_err());
+        .unwrap();
     c.shutdown().await;
 }

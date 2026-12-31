@@ -4,12 +4,11 @@ use crate::{LibraryNode, NodeEvent};
 use anyhow::Result;
 use shoebox_core::identity::{issue_admin_cert, issue_device_cert, KeyPair};
 use shoebox_core::model::Role;
-use shoebox_core::recovery::RecoveryKit;
 use shoebox_core::store::{Change, LibraryStore, SignedDeviceChange};
 use std::collections::HashSet;
 use std::sync::Arc;
 
-pub const RECOVERY_KIT_SAVED_KEY: &str = "recovery_kit_saved";
+pub const ROOT_KEY_KEY: &str = "root-key";
 
 /// What this device's replica of the device list says about this device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,37 +21,28 @@ pub enum Membership {
 }
 
 impl<L: LibraryStore> LibraryNode<L> {
-    /// Make this device the library's first member and an admin, signed by `root`, and return
-    /// the recovery kit. The root key is not kept: the caller must show the kit to the user and
-    /// drop the key.
-    pub async fn create_identity(
-        &self,
-        root: &KeyPair,
-        role: Role,
-        name: &str,
-    ) -> Result<RecoveryKit> {
-        let cap = self.capability()?;
-        self.certify_self(root, role, name).await?;
-        // The cloud secret (W1-02) comes from the root, which is not kept: hand it to the library now.
-        self.set_cloud_secret(&shoebox_core::cloud::CloudSecret::from_root(root))
+    /// Make this device the library's first member and an admin, signed by `root`, which is
+    /// kept on this device (the `root-key` setting) so any device can re-sign later.
+    pub async fn create_identity(&self, root: &KeyPair, role: Role, name: &str) -> Result<()> {
+        self.store()
+            .put_setting(ROOT_KEY_KEY, root.seed().to_vec())
             .await?;
-        Ok(RecoveryKit::new(
-            cap.identity_id(),
-            self.now_ms(),
-            root.clone(),
-        ))
-    }
-
-    /// Rejoin an existing library with the recovery phrase: verify it against the library's
-    /// root key *first* (nothing is written on failure), then certify this new device as an
-    /// admin member.
-    pub async fn restore_from_kit(&self, phrase: &str, role: Role, name: &str) -> Result<()> {
-        let cap = self.capability()?;
-        let root = RecoveryKit::key_from_phrase(phrase, &cap.root)?;
-        self.certify_self(&root, role, name).await?;
+        self.certify_self(root, role, name).await?;
         self.set_cloud_secret(&shoebox_core::cloud::CloudSecret::from_root(&root))
             .await?;
         Ok(())
+    }
+
+    /// This device's root key, kept at creation (and by rotation).
+    pub async fn root_key(&self) -> Result<KeyPair> {
+        let seed = self
+            .store()
+            .setting(ROOT_KEY_KEY)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("no root key on this device"))?;
+        Ok(KeyPair::from_seed(
+            seed.as_slice().try_into().map_err(|_| anyhow::anyhow!("corrupt root key"))?,
+        ))
     }
 
     async fn certify_self(&self, root: &KeyPair, role: Role, name: &str) -> Result<()> {
@@ -246,13 +236,12 @@ impl<L: LibraryStore> LibraryNode<L> {
     }
 
     /// Compatibility no-op: every device is an admin. Kept so older builds that call it still work.
-    pub async fn make_admin_with_phrase(
+    pub async fn make_admin_with_root(
         &self,
-        phrase: &str,
+        root: &KeyPair,
         device: &shoebox_core::ids::EndpointId,
     ) -> Result<()> {
         let cap = self.capability()?;
-        let root = RecoveryKit::key_from_phrase(phrase, &cap.root)?;
         let list = self.store().device_list().await?;
         anyhow::ensure!(
             list.devices
@@ -294,14 +283,13 @@ impl<L: LibraryStore> LibraryNode<L> {
 
     /// [`LibraryNode::set_device_role`] signed with the root key from the recovery phrase (for a
     /// device that is no admin).
-    pub async fn set_device_role_with_phrase(
+    pub async fn set_device_role_with_root(
         &self,
-        phrase: &str,
+        root: &KeyPair,
         device: &shoebox_core::ids::EndpointId,
         role: Role,
     ) -> Result<()> {
-        let root = RecoveryKit::key_from_phrase(phrase, &self.capability()?.root)?;
-        self.reissue_with_role(&root, device, role).await
+        self.reissue_with_role(root, device, role).await
     }
 
     async fn reissue_with_role(
@@ -365,19 +353,4 @@ impl<L: LibraryStore> LibraryNode<L> {
         Ok(())
     }
 
-    /// Whether the user has saved the recovery kit (drives the nag banner).
-    pub async fn recovery_kit_saved(&self) -> Result<bool> {
-        Ok(self
-            .store()
-            .setting(RECOVERY_KIT_SAVED_KEY)
-            .await?
-            .is_some_and(|v| v == [1]))
-    }
-
-    pub async fn set_recovery_kit_saved(&self, saved: bool) -> Result<()> {
-        self.store()
-            .put_setting(RECOVERY_KIT_SAVED_KEY, vec![u8::from(saved)])
-            .await?;
-        Ok(())
-    }
 }

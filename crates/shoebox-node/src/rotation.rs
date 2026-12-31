@@ -19,7 +19,7 @@ use shoebox_core::identity::{
     KeyPair, RootHandover, RotationNotice,
 };
 use shoebox_core::ids::EndpointId;
-use shoebox_core::recovery::RecoveryKit;
+
 use shoebox_core::store::{LibraryStore, SignedDeviceChange};
 use std::path::Path;
 use std::sync::{Arc, Weak};
@@ -77,7 +77,6 @@ impl<L: LibraryStore> LibraryNode<L> {
         let responder: Arc<dyn crate::ext::ConnHandler> =
             Arc::new(Responder(Arc::downgrade(&self.inner)));
         *self.node().rotate_slot().lock().unwrap() = Some(responder);
-        self.start_recovery_responder();
         // Hand the latest notice to every device that connects.
         let weak = Arc::downgrade(&self.inner);
         let mut events = self.node().events();
@@ -143,16 +142,9 @@ impl<L: LibraryStore> LibraryNode<L> {
         self.rotate_after_revocation(device).await
     }
 
-    /// [`LibraryNode::revoke_and_rotate_with_root`] with the root key taken from the recovery
-    /// phrase (checked against this library's root before anything is written).
-    pub async fn revoke_and_rotate_with_phrase(
-        &self,
-        phrase: &str,
-        device: &EndpointId,
-    ) -> Result<RotationNotice> {
-        let root =
-            shoebox_core::recovery::RecoveryKit::key_from_phrase(phrase, &self.capability()?.root)?;
-        self.revoke_and_rotate_with_root(&root, device).await
+    /// [`LibraryNode::revoke_and_rotate_with_root`] with this device's stored root key.
+    pub async fn revoke_and_rotate_stored(&self, device: &EndpointId) -> Result<RotationNotice> {
+        self.revoke_and_rotate_with_root(&self.root_key().await?, device).await
     }
 
     async fn rotate_after_revocation(&self, device: &EndpointId) -> Result<RotationNotice> {
@@ -193,10 +185,10 @@ impl<L: LibraryStore> LibraryNode<L> {
     /// re-certified by it in a new epoch, which the others follow (the old phrase opens nothing
     /// there). Devices that were removed are left behind. Returns the new recovery kit: show it
     /// once, it is the only copy.
-    pub async fn rotate_root(&self, phrase: &str) -> Result<RecoveryKit> {
+    pub async fn rotate_root(&self) -> Result<()> {
         let _one = self.inner.epoch_lock.lock().await;
         let old_cap = self.capability()?;
-        let old_root = RecoveryKit::key_from_phrase(phrase, &old_cap.root)?;
+        let old_root = self.root_key().await?;
         let new_root = KeyPair::generate();
         let identity = old_cap.identity_id();
         let me = self.device();
@@ -238,12 +230,11 @@ impl<L: LibraryStore> LibraryNode<L> {
             old_cap.library,
             new_cap.clone(),
         );
-        // The new phrase has not been saved yet.
-        self.set_recovery_kit_saved(false).await?;
+        self.store().put_setting(crate::identity::ROOT_KEY_KEY, new_root.seed().to_vec()).await?;
         self.remember_notice(&EpochNotice::Root(handover));
         self.set_capability(new_cap);
         self.announce_notice();
-        Ok(RecoveryKit::new(identity, self.now_ms(), new_root))
+        Ok(())
     }
 
     /// Push the current notice to every non-revoked member (in the background).
@@ -345,7 +336,7 @@ impl<L: LibraryStore> LibraryNode<L> {
         self.store().adopt_root_rotation(&handover.new_cap).await?;
         self.remember_notice(&EpochNotice::Root(handover.clone()));
         self.set_capability(handover.new_cap.clone());
-        self.node().emit(NodeEvent::RecoveryPhraseReplaced);
+        self.node().emit(NodeEvent::RootRotated);
         tracing::warn!("the library's recovery phrase was replaced on another device");
         for id in self.peers() {
             let _ = self.inner.nudge.send(id);

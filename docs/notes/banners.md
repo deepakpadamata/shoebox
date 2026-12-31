@@ -1,6 +1,6 @@
 # Every banner (for the recovery-kit decision)
 
-Chain: only the first matching banner shows in the main chain; the recovery-kit
+Chain: only the first matching banner shows in the main chain.
 banner is a separate slot and can stack with it.
 
 Desktop (`Shell.svelte`):

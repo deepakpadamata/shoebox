@@ -117,7 +117,7 @@ impl AppCore {
     ) -> Result<()> {
         let ln = self.ln().await?;
         if let Some(phrase) = phrase.filter(|p| !p.trim().is_empty()) {
-            ln.enable_cloud_with_phrase(&phrase)
+            ln.enable_cloud()
                 .await
                 .map_err(|_| anyhow!("that is not this library's recovery phrase"))?;
         }

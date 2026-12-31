@@ -128,7 +128,6 @@ pub(crate) async fn report(shared: &Shared) -> Result<Value> {
         "held_originals": held,
         "at_risk": at_risk,
         "redundancy_target": ln.redundancy_target().await?,
-        "recovery_kit_saved": ln.recovery_kit_saved().await?,
     });
     out["search"] = crate::control::index_status(ln).await?;
     out["devices"] = json!(devices.devices.iter().filter(|d| !d.revoked).count());

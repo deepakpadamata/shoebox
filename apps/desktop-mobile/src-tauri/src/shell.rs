@@ -178,6 +178,7 @@ pub fn run() {
     // QR scanning when joining a library from a phone (M4-07).
     #[cfg(mobile)]
     let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
+    let builder = builder.plugin(tauri_plugin_deep_link::init());
     let app = builder
         .invoke_handler(tauri::generate_handler![command])
         .register_asynchronous_uri_scheme_protocol("shoebox", |ctx, request, responder| {

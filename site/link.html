@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shoebox · open in the app</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><a class="brand" href="index.html"><img src="icon.svg" alt="" width="26" height="26">Shoebox</a></header>
+<div class="hero">
+  <h1 id="title">Open in Shoebox</h1>
+  <p id="blurb">This link opens the app.</p>
+  <p><a class="btn" id="open" href="#">Open in Shoebox</a></p>
+  <p class="muted" id="value"></p>
+  <p class="muted"><a href="index.html">Download Shoebox</a> if you don't have it yet.</p>
+</div>
+<script>
+const u = new URL(location.href);
+const kind = location.pathname.split('/').pop().replace('.html', '');
+const val = u.searchParams.get(kind === 'viewer' ? 'url' : kind === 'search' ? 'q' : kind === 'join' ? 'invite' : 'ticket');
+const titles = { pair: ['Pair this device', 'A pairing ticket. Opening the app joins this device to the library.'], join: ['Join a shared album', 'An album invitation. Opening the app joins the shared album.'], search: ['Search your library', 'Opening the app runs this search.'], viewer: ['Set the viewer', 'Opening the app pre-fills the viewer address in Settings.'] };
+const [t, b] = titles[kind] || ['Open in Shoebox', 'This link opens the app.'];
+document.getElementById('title').textContent = t;
+document.getElementById('blurb').textContent = b;
+document.getElementById('value').textContent = val || '(no value in this link)';
+document.getElementById('open').href = 'shoebox://' + kind + location.search;
+</script>
+</body>
+</html>

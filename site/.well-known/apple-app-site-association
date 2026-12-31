@@ -1,0 +1,15 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["J6RDFYB5LY.dev.dpkp.shoebox"],
+        "components": [
+          { "/": "pair" },
+          { "/": "join" },
+          { "/": "search" },
+          { "/": "viewer" }
+        ]
+      }
+    ]
+  }
+}

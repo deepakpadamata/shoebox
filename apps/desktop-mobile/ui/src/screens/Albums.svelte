@@ -7,6 +7,7 @@
   import { deletable, filterAlbums, type AlbumEntry, type AlbumFilter } from '../lib/albumlist';
   import { dateRange, plural } from '../lib/format';
   import { app, fail, refreshAlbums, toast, ui } from '../lib/store.svelte';
+  import { pending } from '../lib/deeplink.svelte';
   import { go } from '../lib/route.svelte';
   import { canScan, scanQr } from '../lib/scan';
   import { pullRefresh } from '../lib/gestures';
@@ -48,6 +49,7 @@
   $effect(() => { app.version; app.albumsVersion; app.holdingsVersion; app.sharedVersion; untrack(() => { broken = {}; }); });
   let seenMenu = ui.albumsMenu;
   $effect(() => { if (ui.albumsMenu !== seenMenu) { seenMenu = ui.albumsMenu; menuOpen = true; } });
+  $effect(() => { if (pending.join) { code = pending.join; pending.join = ''; joinOpen = true; } });
   // The store keeps the list current as albums change; this only fetches it on opening.
   onMount(() => { refreshAlbums().catch(() => {}); });
 

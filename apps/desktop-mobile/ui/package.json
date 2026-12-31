@@ -23,6 +23,7 @@
     "@tauri-apps/api": "^2.0.0",
     "@tauri-apps/plugin-barcode-scanner": "^2.5.3",
     "@tauri-apps/plugin-dialog": "^2.8.3",
-    "lucide-static": "^1.70.0"
+    "lucide-static": "^1.70.0",
+    "@tauri-apps/plugin-deep-link": "^2.0.0"
   }
 }

@@ -13,6 +13,7 @@
   import Icon from '../components/Icon.svelte';
 
   import { isHandheld } from '../lib/pick';
+  import { pending } from '../lib/deeplink.svelte';
   type Step = 'welcome' | 'create' | 'kit' | 'bring' | 'join' | 'code' | 'recover';
   let step = $state<Step>('welcome');
   let name = $state('');
@@ -32,6 +33,7 @@
   let exportFrom = $state<'google' | 'icloud'>('google');
   let created = $state<CreatedLibrary | null>(null);
   if (localStorage.getItem('setup') === '1') { app.setup = true; step = 'bring'; }
+  $effect(() => { if (pending.pair) { ticket = pending.pair; pending.pair = ''; step = 'join'; } });
 
   async function create() {
     busy = true;

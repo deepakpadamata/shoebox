@@ -12,6 +12,7 @@
   import RecoveryKit from '../RecoveryKit.svelte';
   import Folders from './Folders.svelte';
   import { cfg, loadSettings, save } from './store.svelte';
+  import { pending } from '../../lib/deeplink.svelte';
 
   let target = $state('2');
   let relay = $state('default');
@@ -25,7 +26,8 @@
       target = String(s.redundancy_target);
       relay = s.relay === 'default' || s.relay === 'off' ? s.relay : 'custom';
       customRelay = relay === 'custom' ? s.relay : '';
-      viewer = s.viewer || 'https://shoebox.dpkp.dev';
+      viewer = pending.viewer || s.viewer || 'https://shoebox.dpkp.dev';
+      pending.viewer = '';
     });
   });
   const s = $derived(cfg.s);

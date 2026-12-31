@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { app, start } from './lib/store.svelte';
+  import { initDeepLinks } from './lib/deeplink.svelte';
   import { section } from './lib/route.svelte';
   import Onboarding from './screens/Onboarding.svelte';
   import Shell from './screens/Shell.svelte';
@@ -11,7 +12,7 @@
   import Components from './dev/Components.svelte';
   import Logo from './components/Logo.svelte';
 
-  onMount(start);
+  onMount(() => { start(); initDeepLinks(); });
 </script>
 
 {#if import.meta.env.DEV && section() === 'dev'}

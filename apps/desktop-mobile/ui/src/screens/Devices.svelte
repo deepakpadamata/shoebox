@@ -112,6 +112,20 @@
     <div class="grow muted small">Devices that hold this library. Everything stays between them.</div>
       <Button kind="primary" size="sm" onclick={() => { addOpen = true; }}><Icon name="add" size={16} /> Add a device</Button>
   </div>
+  <div class="card sync-head">
+    <div class="row-flex">
+      <div class="grow">
+        <b>{rows.length} device{rows.length === 1 ? '' : 's'}</b>
+        <span class="muted small"> · {rows.filter((r) => r.d.online).length} online</span>
+        <span class="muted small"> · {plural(total, 'photo')}</span>
+      </div>
+      <span class="muted small">{summary.head}</span>
+      <Button kind="ghost" size="sm" onclick={() => load().catch(() => {})}>Sync now</Button>
+    </div>
+    {#if rows.length <= 1 && total === 0}
+      <p class="muted small">Only this device is known. If you just paired, sync may still be catching up — check back in a moment, or add a device.</p>
+    {/if}
+  </div>
   {/if}
 
   {#if transfers && mode === 'activity'}

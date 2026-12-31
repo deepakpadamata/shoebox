@@ -91,6 +91,10 @@ export async function refreshAlbums() {
   app.albums = mergeAlbums(personal, shared, smart);
 }
 
+// A revoked device learns it only when a peer's device list reaches it, and a
+// revoked peer is refused — so re-check membership on a timer, not only on events.
+setInterval(() => { if (page.visible) refreshState().catch(() => {}); }, 15000);
+
 export async function refreshState() {
   app.state = await api.appState();
   if (app.state.has_library) {

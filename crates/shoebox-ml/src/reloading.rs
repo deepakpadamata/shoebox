@@ -2,7 +2,7 @@
 //! use. The image and face models take hundreds of MB once loaded, and an indexer that has caught
 //! up may not need them again for hours.
 
-use crate::{ClipImage, AuraFace, YuNet};
+use crate::{AuraFace, ClipImage, YuNet};
 use anyhow::Result;
 use shoebox_core::model::ModelId;
 use shoebox_search::encoder::{EncodeError, ImageEncoder, Rgb};
@@ -77,7 +77,10 @@ impl Reloading<YuNet> {
 
 impl Reloading<AuraFace> {
     pub fn auraface(path: PathBuf) -> Result<Self> {
-        Self::new(move || AuraFace::load(&path), |m| (ModelId([0; 32]), m.dims()))
+        Self::new(
+            move || AuraFace::load(&path),
+            |m| (ModelId([0; 32]), m.dims()),
+        )
     }
 }
 

@@ -75,7 +75,7 @@ pub struct Rig {
 }
 
 /// Node 0 creates a library whose root key the test holds; every node is certified as `roles[i]`
-/// (node 0 also becomes an admin), and the certificates are replicated to the others.
+/// (node 0 also becomes any device), and the certificates are replicated to the others.
 pub async fn rig(c: &Cluster, roles: &[Role]) -> (Rig, Vec<Library>) {
     rig_with_root(c, KeyPair::generate(), roles).await
 }

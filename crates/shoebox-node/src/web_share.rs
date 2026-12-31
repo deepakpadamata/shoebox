@@ -6,7 +6,7 @@
 //! between devices like the photos themselves):
 //!
 //! * `cloud-secret`: the library's cloud secret (W1-02), set when the library is created or when the person types
-//!   the recovery phrase once, since the root key itself is never kept;
+//!   the root key once, since the root key itself is never kept;
 //! * `cloud-url`: the service's address;
 //! * `web-shares-<album>`: that album's links, each with the share key, so that any device can refresh it.
 
@@ -422,7 +422,8 @@ impl<L: LibraryStore> LibraryNode<L> {
 
     /// Give the library its cloud secret from this device's stored root key.
     pub async fn enable_cloud(&self) -> Result<()> {
-        self.set_cloud_secret(&CloudSecret::from_root(&self.root_key().await?)).await
+        self.set_cloud_secret(&CloudSecret::from_root(&self.root_key().await?))
+            .await
     }
 
     pub(crate) async fn set_cloud_secret(&self, secret: &CloudSecret) -> Result<()> {
@@ -520,7 +521,7 @@ impl<L: LibraryStore> LibraryNode<L> {
             .setting(CLOUD_SECRET_KEY)
             .await?
             .and_then(|b| b.try_into().ok())
-            .context("the cloud is not enabled for this library: type the recovery phrase once to enable it")?;
+            .context("the cloud is not enabled for this library: use this device's stored root key to enable it")?;
         let cap = self.capability()?;
         let list = self.store().device_list().await?;
         let me = self.device();

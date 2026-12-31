@@ -46,7 +46,7 @@ Shared album (one namespace per album) ── written by members with "can add"
 - Each device has its own iroh endpoint key. Keys are never shared between devices.
 - The **library root key** is stored on every device (`root-key` setting, seed). It signs `devices/` entries: additions and revocations. Peers only accept library writes from devices in the signed list.
 - There is no recovery kit or phrase: if every device is lost, the library identity is lost; a surviving device re-signs, revokes and rotates with its stored root key.
-  (e.g. a delegated "admin" cert per device).
+  (a delegated cert per device, kept for wire compat).
 
 ## Flows
 
@@ -111,7 +111,7 @@ Search runs entirely on the device that searches; only the one-time indexing is 
 One service, **Shoebox Cloud** (epic W1), does both jobs; it holds ciphertext only.
 
 - **Cloud keeper**: a zero-knowledge keeper. Devices upload blobs encrypted per blob (`k_b` derived from a
-  library cloud secret in the recovery kit). It counts toward copy count as an "encrypted copy".
+  library cloud secret derived from the root key). It counts toward copy count as an "encrypted copy".
 - **Web links**: a share is an encrypted manifest listing `{cid, k_b}` for the shared photos. The link's
   `#fragment` carries the share key, so the server never sees it, and a static viewer page decrypts in
   the browser. Works with every device off. A free **Live** mode has the browser fetch the same encrypted

@@ -180,7 +180,7 @@ async fn revoking_a_device_mid_transfer_keeps_every_original_and_stops_counting_
     let ids = report.imported.clone();
     nodes[1].start_fetcher(fast_fetch());
     nodes[2].start_fetcher(fast_fetch());
-    // Let the second keeper get going, then cut the first one off (as an admin).
+    // Let the second keeper get going, then cut the first one off (as any device).
     wait_until(Duration::from_secs(30), || async {
         photos_of(nodes[1].store().as_ref()).await.len() == 3
     })
@@ -400,7 +400,7 @@ async fn a_photo_on_one_keeper_is_backed_up_even_below_the_copy_target() {
 }
 
 /// Renaming a device shows up on the others: at once through presence, and for good in the
-/// device list when the renamed device is an admin (it re-signs its own certificate).
+/// device list when the renamed device is any device (it re-signs its own certificate).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn renaming_a_device_reaches_the_others() {
     use shoebox_node::PresenceConfig;

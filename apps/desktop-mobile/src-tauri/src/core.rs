@@ -276,7 +276,6 @@ enum PairingSlot {
 
 type PendingAnswer = Mutex<PairingSlot>;
 
-
 pub struct AppCore {
     dir: PathBuf,
     pub(crate) opts: AppOptions,
@@ -522,7 +521,6 @@ impl AppCore {
         self.node.shutdown().await
     }
 
-
     /// Look for a newer release every 12 hours while the app runs (R1-07), unless turned off or
     /// no feed exists yet.
     fn start_update_checks(self: &Arc<Self>) {
@@ -603,7 +601,6 @@ impl AppCore {
     pub fn third_party_licences(&self) -> &'static str {
         include_str!("../../THIRD-PARTY-LICENSES.txt")
     }
-
 
     pub(crate) fn device_name(&self) -> String {
         self.file.lock().unwrap().device_name.clone()
@@ -1001,7 +998,6 @@ impl AppCore {
         Ok(())
     }
 
-
     fn pairing_decider(self: &Arc<Self>) -> DecideFn {
         let weak = Arc::downgrade(self);
         Arc::new(move |_code| {
@@ -1027,7 +1023,6 @@ impl AppCore {
             })
         })
     }
-
 
     /// Alerts no system notification was shown for yet, marked as shown now (R1-06): the caller
     /// shows them (Android's background worker, the desktop tray app with its window hidden).
@@ -2153,7 +2148,7 @@ impl AppCore {
         Ok(out)
     }
 
-    /// Give a device another role. Any device may do this, with or without the phrase.
+    /// Give a device another role. Any device may do this, any device.
     pub async fn set_device_role(&self, id: &str, role: &str) -> Result<()> {
         let ln = self.ln().await?;
         let (device, role) = (parse_device(id)?, parse_role(role)?);
@@ -2790,7 +2785,11 @@ impl AppCore {
             )
         };
         let viewer = match self.ln().await {
-            Ok(ln) => ln.cloud_url().await.unwrap_or(None).unwrap_or_else(|| shoebox_node::DEFAULT_VIEWER_URL.to_string()),
+            Ok(ln) => ln
+                .cloud_url()
+                .await
+                .unwrap_or(None)
+                .unwrap_or_else(|| shoebox_node::DEFAULT_VIEWER_URL.to_string()),
             Err(_) => shoebox_node::DEFAULT_VIEWER_URL.to_string(),
         };
         let target = match self.library.read().await.as_ref() {
@@ -2849,7 +2848,9 @@ impl AppCore {
     pub async fn set_viewer(&self, url: &str) -> Result<()> {
         let url = url.trim().trim_end_matches('/');
         ensure!(
-            url.starts_with("https://") || url.starts_with("http://127.0.0.1") || url.starts_with("http://localhost"),
+            url.starts_with("https://")
+                || url.starts_with("http://127.0.0.1")
+                || url.starts_with("http://localhost"),
             "the viewer address must start with https://"
         );
         self.ln().await?.set_cloud_url(url).await

@@ -4,8 +4,8 @@
 
 use anyhow::{Context, Result};
 use shoebox_core::model::ModelId;
-use shoebox_search::models::CLIP_TOKENIZER;
 use shoebox_search::encoder::{normalize, EncodeError, ImageEncoder, Rgb, TextEncoder};
+use shoebox_search::models::CLIP_TOKENIZER;
 use std::path::Path;
 use tract_onnx::prelude::*;
 
@@ -23,7 +23,8 @@ fn load(path: &Path, input: InferenceFact) -> Result<Plan> {
 
 fn load_bytes(bytes: &[u8], input: InferenceFact) -> Result<Plan> {
     let model = tract_onnx::onnx()
-        .with_ignore_value_info(true).model_for_read(&mut std::io::Cursor::new(bytes))?
+        .with_ignore_value_info(true)
+        .model_for_read(&mut std::io::Cursor::new(bytes))?
         .with_input_fact(0, input)?;
     let model = if std::env::var_os("SHOEBOX_ML_DECLUTTER_ONLY").is_some() {
         model.into_typed()?.into_decluttered()?
@@ -59,8 +60,8 @@ impl ClipText {
             .with_context(|| format!("{} is not installed", CLIP_TEXT.name))?;
         let tok_path = crate::files::locate(&CLIP_TOKENIZER, dirs)
             .with_context(|| format!("{} is not installed", CLIP_TOKENIZER.name))?;
-        let tokenizer = tokenizers::Tokenizer::from_file(&tok_path)
-            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        let tokenizer =
+            tokenizers::Tokenizer::from_file(&tok_path).map_err(|e| anyhow::anyhow!("{e}"))?;
         Self::load(&path, tokenizer, CLIP_MODEL)
     }
 
@@ -82,7 +83,14 @@ impl TextEncoder for ClipText {
         DIMS
     }
     fn encode_text(&self, text: &str) -> Result<Vec<f32>, EncodeError> {
-        let mut ids: Vec<i64> = self.tokenizer.encode(text, true).map_err(|e| err(e.to_string()))?.get_ids().iter().map(|i| *i as i64).collect();
+        let mut ids: Vec<i64> = self
+            .tokenizer
+            .encode(text, true)
+            .map_err(|e| err(e.to_string()))?
+            .get_ids()
+            .iter()
+            .map(|i| *i as i64)
+            .collect();
         ids.truncate(64);
         ids.resize(64, 0);
         let input = tract_ndarray::Array2::from_shape_vec((1, 64), ids).map_err(err)?;

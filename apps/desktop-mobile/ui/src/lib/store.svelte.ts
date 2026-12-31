@@ -9,7 +9,7 @@ export const ui = $state({ albumsMenu: 0 });
 
 export const app = $state({
   loading: true,
-  /** First-run set-up is not over: the library exists, but the last steps (recovery kit, bringing photos in) are still showing. */
+  /** First-run set-up is not over: the library exists, but the last steps (bringing photos in) are still showing. */
   setup: false,
   error: '',
   state: null as AppState | null,

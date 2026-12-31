@@ -51,12 +51,10 @@ New versions install over the old one; your library stays. The app shows a banne
 ### First run
 
 1. **Create a library** on your first device, and give it a name and a role.
-2. **Save the recovery kit.** You are shown 24 words. They are the only way back if *every* device is lost, so write
-   them down and keep them somewhere safe and offline.
-3. **Add your other devices.** On a device already in the library, open *Devices → Add a device*, choose the new
+2. **Add your other devices.** On a device already in the library, open *Devices → Add a device*, choose the new
    device's role and show the code. On the new device, choose to join an existing library and scan or paste the
    code. Check that **both screens show the same six digits**.
-4. **Add a keeper** the same way. On the keeper machine:
+3. **Add a keeper** the same way. On the keeper machine:
 
    ```bash
    shoebox-keeper service install                # starts on boot (systemd on Linux, launchd on macOS)
@@ -64,7 +62,7 @@ New versions install over the old one; your library stays. The app shows a banne
    shoebox-keeper status
    ```
 
-5. **Bring photos in.** On a computer, *Import* a folder (or have Shoebox watch one). On a phone, turn on camera
+4. **Bring photos in.** On a computer, *Import* a folder (or have Shoebox watch one). On a phone, turn on camera
    backup in *Settings*; Wi-Fi-only, charging-only and battery limits are yours to choose.
 
 From then on, every device shows every photo. Each photo says how many devices hold its original: two or more, or
@@ -72,7 +70,7 @@ one on a keeper, counts as backed up. *Delete* moves a photo to Recently Deleted
 
 ### Learn more
 
-- [User guide](docs/guides/user-guide.md): roles, sharing albums with other people, freeing space, recovery,
+- [User guide](docs/guides/user-guide.md): roles, sharing albums with other people, freeing space,
   when something goes wrong.
 - [Keeper guide](docs/guides/keeper-guide.md): sizing, running it as a service, every `shoebox-keeper` command.
 - [Relay guide](docs/guides/relay-guide.md): running your own relay instead of iroh's public ones.

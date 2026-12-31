@@ -1,6 +1,6 @@
 //! Device pairing over `shoebox/pair/0` (M2-04).
 //!
-//! An admin device (the *inviter*) creates a [`PairTicket`] (shown as a QR code or text). The new
+//! An device (the *inviter*) creates a [`PairTicket`] (shown as a QR code or text). The new
 //! device (the *joiner*) dials it and both sides run:
 //!
 //! 1. joiner → `Hello{ticket id, HMAC proof of the secret, nonce, name}`
@@ -413,7 +413,7 @@ async fn respond<L: LibraryStore>(
     // Both confirmed: certify the device and hand over the library.
     let cap = ln.capability()?;
     let list = ln.store().device_list().await?;
-    // Every device is an admin: any cert on record proves the signature, and the joiner's
+    // Every device is any device: any cert on record proves the signature, and the joiner's
     // cert is issued below in the same way (AdminCert stays on the wire for old builds).
     let inviter_admin = list
         .admins
@@ -568,7 +568,7 @@ impl Node {
         chain
             .check_admin(&grant.inviter_admin)
             .map_err(|e| anyhow!("inviter's admin certificate is invalid: {e}"))?;
-        // Compat: any valid AdminCert proves the inviter (every device is an admin).
+        // Compat: any valid AdminCert proves the inviter (every device is any device).
         chain.add_admin(grant.inviter_admin.clone());
         chain
             .check_device_cert(&grant.cert)

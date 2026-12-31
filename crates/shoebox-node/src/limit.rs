@@ -1,4 +1,4 @@
-//! Failure limits for the handshakes open to devices outside the library (pairing, recovery).
+//! Failure limits for the handshakes open to devices outside the library (pairing).
 //!
 //! Counted per remote device, not globally: the secrets these handshakes check cannot be guessed,
 //! so a limit only caps wasted work, and a global one would let any stranger lock everybody out by

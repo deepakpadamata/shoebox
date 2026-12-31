@@ -21,8 +21,7 @@ device holds it. A phone alone only has its own copy.
 
 ## The first ten minutes
 
-1. Install the app on the device with the most photos and choose *Create a library*. Write the recovery phrase on paper:
-   it is the only way back in if every device is lost.
+1. Install the app on the device with the most photos and choose *Create a library*.
 2. Add your other devices: *Settings → Backup → Add a device* (on the Mac, *Backup* in the sidebar). On the phone or the
    second computer, choose *Join* and scan the QR code, or type the six-digit code.
 3. Turn on backup:

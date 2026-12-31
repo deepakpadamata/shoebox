@@ -150,7 +150,7 @@ pub struct LibraryState {
     devices: BTreeMap<EndpointId, DeviceCert>,
     admins: BTreeMap<EndpointId, AdminCert>,
     /// Present once the library's root key is known: certs are then verified (M2-01) and
-    /// `devices`/`admins` only hold the ones that chain to the root.
+    /// `devices`/`devices` only hold the ones that chain to the root.
     chain: Option<TrustChain>,
     /// Every holding register by blob, holders in device order; packed (M4-11e).
     holdings: HoldingsTable,
@@ -946,7 +946,7 @@ impl LibraryState {
                     }
                 }
                 Some(chain) => {
-                    // A cert may arrive before the admin cert that authorises it, so it is kept
+                    // A cert may arrive before a device cert that authorises it, so it is kept
                     // and judged on every refresh; only a broken signature is dropped.
                     if !chain.signature_ok(cert) {
                         return fx;

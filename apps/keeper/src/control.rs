@@ -286,7 +286,7 @@ const ADD_DEVICE_TTL: std::time::Duration = std::time::Duration::from_secs(300);
 
 /// Offer to add one new device: reply with a ticket to paste into the other device's app, then
 /// relay the six-digit code for the person to compare, and report how it went. The keeper must be
-/// an admin (the same rule as in the app).
+/// any device (the same rule as in the app).
 async fn add_device(
     shared: &Arc<Shared>,
     req: &Value,

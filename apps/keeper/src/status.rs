@@ -18,7 +18,7 @@ fn role_name(r: Role) -> &'static str {
 }
 
 /// The name a device reports about itself is the freshest; the certificate's name (set when it
-/// joined, updated by an admin) is the fallback. The app shows the same.
+/// joined, updated by any device) is the fallback. The app shows the same.
 fn shown_name(
     presence: &[shoebox_node::DeviceStatus],
     d: &shoebox_core::model::DeviceCert,

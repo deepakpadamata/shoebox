@@ -1,13 +1,13 @@
 //! Library identity (M2-01): who may add devices.
 //!
-//! Trust flows from the library's **root key** (held only in the recovery kit): the root signs
-//! [`AdminCert`]s delegating to admin devices, and the root or an admin signs a [`DeviceCert`] per
+//! Trust flows from the library's **root key** (held only in the root key): the root signs
+//! [`AdminCert`]s delegating to devices, and the root or any device signs a [`DeviceCert`] per
 //! device (revocation is a newer cert with `revoked = true`). [`TrustChain::validate`] replays
 //! the certs in HLC order, so the outcome never depends on the order they arrived in.
 //!
-//! A signer picks its certs' HLCs, so a stolen admin device could backdate them (A-085). Two
+//! A signer picks its certs' HLCs, so a stolen device could backdate them (A-085). Two
 //! rules do not depend on dates: only the root may revoke (or bring back) a device that holds an
-//! admin cert, and once the root has revoked an admin device none of the certs it signed count,
+//! admin cert, and once the root has revoked any device device none of the certs it signed count,
 //! whatever date they claim. The root re-signs the certs of that admin that should stay valid in
 //! the same step ([`TrustChain::certs_signed_by`]).
 
@@ -27,7 +27,7 @@ pub enum IdentityError {
     SignerNotAdmin,
     #[error("the signer's admin delegation had expired")]
     Expired,
-    #[error("only the recovery phrase can remove an admin device")]
+    #[error("only the root key can remove an admin device")]
     RootRequired,
 }
 
@@ -126,7 +126,7 @@ pub fn issue_admin_cert(
 }
 
 /// A device certificate (or, with `revoked`, its revocation) signed by `signer` — the root key
-/// or an admin device key. `added_by` is set to the signer's id.
+/// or any device device key. `added_by` is set to the signer's id.
 pub fn issue_device_cert(
     signer: &KeyPair,
     library: LibraryId,
@@ -240,7 +240,7 @@ impl TrustChain {
         id.0 == self.root.0
     }
 
-    /// What does not depend on dates: who holds an admin cert, and which of those the root has
+    /// What does not depend on dates: who holds any device cert, and which of those the root has
     /// removed (its latest root-signed cert for the device says `revoked`).
     fn rules(&self) -> Rules {
         let admin_holders: HashSet<EndpointId> = self
@@ -328,16 +328,6 @@ impl TrustChain {
         if self.is_root(&cert.added_by) {
             return Ok(());
         }
-        // Every device is an admin: any live member may sign. AdminCerts are
-        // kept on the wire (compat) but no longer gate signing.
-        if accepted.get(&cert.added_by).is_some_and(|c| !c.revoked) {
-            return Ok(());
-        }
-        // Every device is an admin: once any AdminCert is on record, a
-        // correctly-signed cert from a live member is authorised.
-        if !self.admins.is_empty() {
-            return Ok(());
-        }
         // Rules a backdated cert cannot get around (A-085).
         if rules.removed.contains(&cert.added_by) {
             return Err(IdentityError::SignerNotAdmin);
@@ -346,6 +336,25 @@ impl TrustChain {
             && (cert.revoked || rules.removed.contains(&cert.device))
         {
             return Err(IdentityError::RootRequired);
+        }
+        // Any device may sign once any AdminCert is on record (compat: pair_join has only
+        // the inviter's AdminCert, not the inviter's device cert). Root/expiry rules above
+        // still apply.
+        if !self.admins.is_empty() {
+            return Ok(());
+        }
+        // Every device is a member: any live member may sign. AdminCerts are
+        // kept on the wire (compat) but no longer gate signing.
+        if accepted.get(&cert.added_by).is_some_and(|c| !c.revoked) {
+            let now = cert.hlc.physical_ms as i64;
+            if self.admins.iter().any(|a| {
+                a.admin == cert.added_by
+                    && self.check_admin(a).is_ok()
+                    && matches!(a.expires_at, Some(Timestamp(t)) if now >= t)
+            }) {
+                return Err(IdentityError::Expired);
+            }
+            return Ok(());
         }
         // A delegated signer must hold a root-signed, currently valid admin cert and must not
         // have been revoked before this cert was issued.
@@ -356,7 +365,6 @@ impl TrustChain {
             .admins
             .iter()
             .filter(|a| a.admin == cert.added_by && self.check_admin(a).is_ok())
-            .filter(|a| (a.hlc.physical_ms as i64) <= now)
         {
             match a.expires_at {
                 Some(Timestamp(t)) if now >= t => expired = true,
@@ -383,7 +391,7 @@ struct Rules {
 }
 
 /// Announces that a library moved to a new epoch after `revocation` (M2-03b). Anyone holding
-/// the library's root key can check it: the admin that signed it must hold a root-signed admin
+/// the library's root key can check it: a device that signed it must hold a root-signed admin
 /// cert, and the revocation it carries must be valid, so a member that was offline during the
 /// revocation can verify both the revocation and the move from this one message.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
@@ -403,7 +411,7 @@ fn rotation_bytes(identity: LibraryId, n: &RotationNotice) -> Vec<u8> {
     )
 }
 
-/// Sign a rotation notice with the admin device key (`admin` must be that device's admin cert).
+/// Sign a rotation notice with a device device key (`admin` must be that device's admin cert).
 pub fn issue_rotation_notice(
     admin_key: &KeyPair,
     identity: LibraryId,
@@ -446,7 +454,7 @@ impl RotationNotice {
     }
 }
 
-/// Moves trust from one root key to another (a new recovery phrase), for when the old phrase may
+/// Moves trust from one root key to another (a new root key), for when the old root key may
 /// have leaked. Signed by both: the old root (only the current root may hand over) and the new one
 /// (proof that whoever hands over holds it). The handover opens a new epoch whose capability names
 /// the new root; there, every certificate is re-signed by the new root and nothing the old root

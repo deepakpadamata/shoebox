@@ -27,7 +27,7 @@ decode path:
 
 - **Encryption**: `k_b = HKDF(library_cloud_secret, blake3(plaintext))` — one key
   per blob, content-derived; `library_cloud_secret` derives from the root key
-  and lives in the recovery kit. Golden-byte tests; 1 GiB in 10.7 MB resident.
+  and is derived from the root key (stored on every device). Golden-byte tests; 1 GiB in 10.7 MB resident.
 - **Share manifest** (`shoebox-core::share`): album name, item dates/sizes, and
   per item the `{cid, k_b}` of thumb/preview (original only if the sharer ticked
   "allow full-size downloads"). Sealed, signed by a device key. 50k items =

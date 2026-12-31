@@ -113,7 +113,12 @@ impl AppCore {
         people.retain(|p| !p.hidden);
         people.sort_by(|a, b| b.count.cmp(&a.count).then(a.name.cmp(&b.name)));
         groups.sort_by_key(|g| std::cmp::Reverse(g.count));
-        Ok(PeopleList { on, people, groups, hidden })
+        Ok(PeopleList {
+            on,
+            people,
+            groups,
+            hidden,
+        })
     }
 
     fn who_of(id: &str) -> Result<Who> {
@@ -408,8 +413,8 @@ mod tests {
             .await
             .unwrap();
         core.create_library("Test", "keeper").await.unwrap();
-        let sample = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../fixtures/samples/photo-gps.jpg");
+        let sample =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/samples/photo-gps.jpg");
         core.import_paths(&[sample.display().to_string()])
             .await
             .unwrap();
@@ -422,7 +427,10 @@ mod tests {
         let mut v = vec![0i8; 128];
         v[spike] = 127;
         // Distinct boxes, so each face has its own key.
-        let (x, y): (u16, u16) = ((1000 * (pos % 5) + 1000) as u16, (1000 * (pos / 5) + 1000) as u16);
+        let (x, y): (u16, u16) = (
+            (1000 * (pos % 5) + 1000) as u16,
+            (1000 * (pos / 5) + 1000) as u16,
+        );
         Face {
             bbox: [x, y, x + 5000, y + 5000],
             landmarks: [0; 10],
@@ -436,7 +444,11 @@ mod tests {
     async fn seed_faces(core: &AppCore, photo: &str, spikes: &[usize]) {
         let ln = core.ln().await.unwrap();
         let id = crate::core::parse_hash(photo).unwrap();
-        let rows = Rows::Faces(vec![spikes.iter().enumerate().map(|(i, s)| face(*s, i)).collect()]);
+        let rows = Rows::Faces(vec![spikes
+            .iter()
+            .enumerate()
+            .map(|(i, s)| face(*s, i))
+            .collect()]);
         let shard = Shard::build(FACES_MODEL, 128, vec![], rows, vec![id]).unwrap();
         ln.publish_shard(&shard).await.unwrap();
         assert!(ln.regroup_people(FACES_MODEL, true).await.unwrap());
@@ -455,7 +467,9 @@ mod tests {
         let faces = core.photo_faces(&photo).await.unwrap();
         assert_eq!(faces.len(), 6);
         assert!(
-            faces.iter().all(|f| f.person.as_deref() == Some(new_id.as_str())),
+            faces
+                .iter()
+                .all(|f| f.person.as_deref() == Some(new_id.as_str())),
             "every face is the name: {faces:?}"
         );
         let list = core.people().await.unwrap();
@@ -491,7 +505,9 @@ mod tests {
         let alice = core.name_person(&first, "Alice").await.unwrap();
         core.merge_people(&second, &alice).await.unwrap();
         let faces = core.photo_faces(&photo).await.unwrap();
-        assert!(faces.iter().all(|f| f.person.as_deref() == Some(alice.as_str())));
+        assert!(faces
+            .iter()
+            .all(|f| f.person.as_deref() == Some(alice.as_str())));
         let list = core.people().await.unwrap();
         assert_eq!(list.people.len(), 1);
         assert_eq!(list.people[0].name, "Alice");
@@ -507,7 +523,9 @@ mod tests {
         let group_id = list.groups[1].id.clone();
         core.merge_people(&alice, &group_id).await.unwrap();
         let faces = core.photo_faces(&photo).await.unwrap();
-        assert!(faces.iter().all(|f| f.person.as_deref() == Some(alice.as_str())));
+        assert!(faces
+            .iter()
+            .all(|f| f.person.as_deref() == Some(alice.as_str())));
         let list = core.people().await.unwrap();
         assert_eq!(list.people.len(), 1);
         assert_eq!(list.people[0].name, "Alice");
@@ -526,6 +544,8 @@ mod tests {
         assert_eq!(list.people.len(), 1, "{list:?}");
         assert_eq!(list.people[0].name, "Bob");
         let faces = core.photo_faces(&photo).await.unwrap();
-        assert!(faces.iter().all(|f| f.person.as_deref() == Some(bob.as_str())));
+        assert!(faces
+            .iter()
+            .all(|f| f.person.as_deref() == Some(bob.as_str())));
     }
 }

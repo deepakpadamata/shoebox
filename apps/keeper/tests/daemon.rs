@@ -32,7 +32,7 @@ async fn wait_for<F: FnMut() -> Fut, Fut: std::future::Future<Output = bool>>(
     false
 }
 
-/// A phone-like admin device with a library holding `files`.
+/// A phone-like device with a library holding `files`.
 async fn inviter(dir: &Path, files: &[&str]) -> (Node, LibraryNode<Library>) {
     let node = Node::open(NodeConfig::local_only(dir.join("inviter"), "laptop"))
         .await
@@ -255,7 +255,7 @@ async fn a_keeper_follows_a_rotation_and_rejoins_the_new_library_after_a_restart
         .await
         .unwrap();
 
-    // A second device joins, then the admin revokes it and rotates the library.
+    // A second device joins, then a device revokes it and rotates the library.
     let phone = Node::open(NodeConfig::local_only(dir.path().join("phone"), "phone"))
         .await
         .unwrap();
@@ -409,7 +409,7 @@ async fn the_keeper_joins_an_album_and_keeps_every_original_when_told_to() {
     d.shutdown().await.unwrap();
 }
 
-/// R1-06: the keeper has no screen, so a security alert (here: the recovery phrase was replaced on
+/// R1-06: the keeper has no screen, so a security alert (here: the root key was replaced on
 /// another device) waits in `status` until someone acknowledges it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn security_alerts_wait_in_status_until_acknowledged() {
@@ -421,7 +421,9 @@ async fn security_alerts_wait_in_status_until_acknowledged() {
     let root = KeyPair::generate();
     let (lib, cap) = backend.create_library(&root.root_public()).await.unwrap();
     let ln = LibraryNode::new(node.clone(), Arc::new(lib), SystemClock).with_capability(cap);
-    ln.create_identity(&root, Role::Companion, "laptop").await.unwrap();
+    ln.create_identity(&root, Role::Companion, "laptop")
+        .await
+        .unwrap();
     ln.enforce_membership().await.unwrap();
     let ticket = ln
         .start_pairing(Role::Keeper, Duration::from_secs(300), accept())
@@ -523,8 +525,8 @@ async fn status_mentions_a_newer_release() {
     d.shutdown().await.unwrap();
 }
 
-/// The keeper's command line can do what an admin can: change roles, make an admin, remove a
-/// device and replace the recovery phrase, with or without the phrase as the rules say. Devices
+/// The keeper's command line can do what any device can: change roles, make any device, remove a
+/// device and replace the root key, with or without the root key as the rules say. Devices
 /// are named by id, the start of an id or their name.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_keeper_manages_devices_from_its_command_line() {
@@ -536,7 +538,9 @@ async fn the_keeper_manages_devices_from_its_command_line() {
     let root = KeyPair::generate();
     let (lib, cap) = backend.create_library(&root.root_public()).await.unwrap();
     let ln = LibraryNode::new(node.clone(), Arc::new(lib), SystemClock).with_capability(cap);
-    ln.create_identity(&root, Role::Companion, "laptop").await.unwrap();
+    ln.create_identity(&root, Role::Companion, "laptop")
+        .await
+        .unwrap();
 
     let ticket = ln
         .start_pairing(Role::Keeper, Duration::from_secs(300), accept())
@@ -584,7 +588,7 @@ async fn the_keeper_manages_devices_from_its_command_line() {
         "the keeper hears about the phone"
     );
 
-    // Any device may change a role, with or without the phrase.
+    // Any device may change a role, with or without the root key.
     call(serde_json::json!({"cmd":"role","device":"phone","role":"viewer"}))
         .await
         .unwrap();
@@ -595,21 +599,19 @@ async fn the_keeper_manages_devices_from_its_command_line() {
         .await,
         "the role change reaches the keeper's view"
     );
-    let err =
-        call(serde_json::json!({"cmd":"role","device":"nobody","role":"viewer"}))
-            .await
-            .unwrap_err();
+    let err = call(serde_json::json!({"cmd":"role","device":"nobody","role":"viewer"}))
+        .await
+        .unwrap_err();
     assert!(format!("{err:#}").contains("no device matches"), "{err:#}");
-    let err =
-        call(serde_json::json!({"cmd":"role","device":"phone","role":"boss"}))
-            .await
-            .unwrap_err();
+    let err = call(serde_json::json!({"cmd":"role","device":"phone","role":"boss"}))
+        .await
+        .unwrap_err();
     assert!(
         format!("{err:#}").contains("keeper, companion or viewer"),
         "{err:#}"
     );
 
-    // Every device is an admin: role changes need no phrase and no make_admin.
+    // Every device is any device: role changes need no phrase and no make_admin.
     call(serde_json::json!({"cmd":"role","device":"phone","role":"companion"}))
         .await
         .unwrap();
@@ -669,7 +671,9 @@ async fn the_keeper_adds_a_device_with_a_pairing_string() {
     let root = KeyPair::generate();
     let (lib, cap) = backend.create_library(&root.root_public()).await.unwrap();
     let ln = LibraryNode::new(node.clone(), Arc::new(lib), SystemClock).with_capability(cap);
-    ln.create_identity(&root, Role::Companion, "laptop").await.unwrap();
+    ln.create_identity(&root, Role::Companion, "laptop")
+        .await
+        .unwrap();
     let ticket = ln
         .start_pairing(Role::Keeper, Duration::from_secs(300), accept())
         .await

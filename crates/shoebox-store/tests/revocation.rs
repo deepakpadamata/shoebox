@@ -152,7 +152,7 @@ async fn a_device_that_receives_its_own_revocation_reports_removed_and_stops_syn
     c.shutdown().await;
 }
 
-/// A device is not stuck with the role it joined with (A-086): an admin (or the recovery phrase)
+/// A device is not stuck with the role it joined with (A-086): any device (or the root key)
 /// signs a new certificate, and the device follows it: its node config, and so what it fetches,
 /// frees and announces.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -168,7 +168,7 @@ async fn roles_can_change_and_devices_follow_their_certificate() {
     let (phone, other) = (core_id(&c, 1), core_id(&c, 2));
     let mut events = c.node(1).events();
 
-    // Not an admin: refused without the phrase.
+    // Not any device: refused without the root key.
     let err = nodes[1]
         .set_device_role(&other, Role::Keeper)
         .await
@@ -191,18 +191,22 @@ async fn roles_can_change_and_devices_follow_their_certificate() {
     }
     assert!(saw, "RoleChanged was emitted for the app to persist");
 
-    // With the recovery phrase a device that is no admin can change a role (here its own).
+    // With the root key a device that is no admin can change a role (here its own).
     nodes[1]
         .set_device_role_with_root(&rig.root, &phone, Role::Companion)
         .await
         .unwrap();
     assert_eq!(c.node(1).config().role, Role::Companion, "follows at once");
     assert!(nodes[1]
-        .set_device_role_with_root(&shoebox_core::identity::KeyPair::generate(), &phone, Role::Keeper)
+        .set_device_role_with_root(
+            &shoebox_core::identity::KeyPair::generate(),
+            &phone,
+            Role::Keeper
+        )
         .await
         .is_err());
 
-    // An admin can change its own role; it stays an admin.
+    // An admin can change its own role; it stays any device.
     nodes[0]
         .set_device_role(&core_id(&c, 0), Role::Companion)
         .await
@@ -252,7 +256,7 @@ async fn changes_reach_devices_known_only_from_the_device_list() {
         push_only,
     )
     .with_capability(rig.cap.clone());
-    // Only the phone was told where the admin is, as after joining.
+    // Only the phone was told where a device is, as after joining.
     phone.add_peer(peer_addr(&c, 0)).unwrap();
     admin.enforce_membership().await.unwrap();
     phone.enforce_membership().await.unwrap();
@@ -274,8 +278,8 @@ async fn changes_reach_devices_known_only_from_the_device_list() {
     c.shutdown().await;
 }
 
-/// R1-04: the recovery phrase makes a second admin, so losing the first one does not leave every
-/// change needing the phrase. The new admin pairs and changes roles on its own; a wrong phrase
+/// R1-04: the root key makes a second admin, so losing the first one does not leave every
+/// change needing the root key. The new admin pairs and changes roles on its own; a wrong phrase
 /// changes nothing; the other devices alert on the new admin.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_root_key_makes_another_device_an_admin() {
@@ -297,7 +301,7 @@ async fn the_root_key_makes_another_device_an_admin() {
             }
         }
     });
-    // Node 0 has synced, so it alerts on admins from now on.
+    // Node 0 has synced, so it alerts on devices from now on.
     tokio::time::sleep(Duration::from_secs(2)).await;
     let (phone, other) = (core_id(&c, 1), core_id(&c, 2));
     let root = rig.root.clone();
@@ -314,10 +318,7 @@ async fn the_root_key_makes_another_device_an_admin() {
         "not an admin yet"
     );
 
-    nodes[1]
-        .make_admin_with_root(&root, &phone)
-        .await
-        .unwrap();
+    nodes[1].make_admin_with_root(&root, &phone).await.unwrap();
     nodes[1]
         .set_device_role(&other, Role::Keeper)
         .await
@@ -331,10 +332,7 @@ async fn the_root_key_makes_another_device_an_admin() {
         .await
         .is_ok());
     // Again: nothing changes.
-    nodes[1]
-        .make_admin_with_root(&root, &phone)
-        .await
-        .unwrap();
+    nodes[1].make_admin_with_root(&root, &phone).await.unwrap();
     wait_until(Duration::from_secs(20), || async {
         alerts.lock().unwrap().contains(&phone)
     })

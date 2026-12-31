@@ -85,7 +85,7 @@ fn tampered_forged_and_misdirected_notices_fail() {
         n.verify(&root.root_public(), IDENTITY),
         Err(IdentityError::BadSignature)
     );
-    // Signed by somebody who is not an admin.
+    // Signed by somebody who is not any device.
     let mallory = key(9);
     let mut n = notice(&root, &admin, true);
     n.signature = mallory.sign(b"whatever");
@@ -93,7 +93,7 @@ fn tampered_forged_and_misdirected_notices_fail() {
         n.verify(&root.root_public(), IDENTITY),
         Err(IdentityError::BadSignature)
     );
-    // The revocation inside was not issued by an admin.
+    // The revocation inside was not issued by any device.
     let n = notice(&root, &admin, false);
     assert!(n.verify(&root.root_public(), IDENTITY).is_err());
     // Another library's root, or another identity.

@@ -1,4 +1,4 @@
-//! Security alerts on the keeper (R1-06): a new admin device, or a replaced recovery phrase. The
+//! Security alerts on the keeper (R1-06): a new device, or a replaced root key. The
 //! keeper has no screen, so it keeps them in `alerts.json` until someone runs
 //! `shoebox-keeper alerts ack`; `status` shows them first.
 
@@ -47,8 +47,8 @@ pub fn clear(storage: &Path) -> std::io::Result<()> {
 
 /// What the alert says, for `status`.
 pub fn describe(a: &Alert) -> String {
-    if a.kind == "phrase_replaced" {
-        "the library's recovery phrase was replaced on another device".into()
+    if a.kind == "root_rotated" {
+        "the library's root key was rotated on another device".into()
     } else {
         format!(
             "“{}” became an admin of the library: if that was not you, someone has the recovery phrase",

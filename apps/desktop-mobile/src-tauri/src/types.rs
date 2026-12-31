@@ -48,10 +48,9 @@ ts_type! {
 
 ts_type! {
     /// A new device joined the library. Shown until dismissed: if it was not this person,
-    /// their recovery phrase may be known to someone else.
+    /// someone else may have joined.
     pub struct SecurityAlert {
-        /// `device_added` (the device below joined) or `phrase_replaced` (the recovery
-        /// phrase was replaced on another device; no device named).
+        /// `device_added` (the device below joined) or `root_rotated` (the root key was rotated on another device; no device named).
         #[serde(default = "device_added")]
         pub kind: String,
         pub device_id: String,
@@ -713,7 +712,7 @@ ts_type! {
         PairingFailed { reason: String },
         RemovedFromLibrary,
         LibraryRotated,
-        /// A recovery waits for this device's answer, an alert was added or a newer release
+        /// An alert was added or a newer release
         /// appeared: reload the state.
         SecurityChanged,
         BackupProgress { done: u32, total: u32 },

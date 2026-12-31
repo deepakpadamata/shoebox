@@ -43,7 +43,7 @@ pub struct FreeReport {
     pub photos: Vec<PhotoId>,
     pub bytes: u64,
     /// Of `photos`, those whose only other copy is the encrypted one in Shoebox Cloud (W1-09). The confirmation
-    /// says so in its own words: a copy that is one account and one service away, restorable with the recovery kit.
+    /// says so in its own words: a copy that is one account and one service away, restorable with the root key.
     pub cloud_only: Vec<PhotoId>,
     /// Of `photos`, those this device holds as files in its gallery (a phone's camera roll). The
     /// node leaves them alone: freeing one means deleting the gallery file, which only the app

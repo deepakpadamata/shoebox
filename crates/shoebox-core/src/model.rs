@@ -131,7 +131,7 @@ pub struct DeviceCert {
     pub signature: Vec<u8>,
 }
 
-/// Root-signed delegation (decision #18): an admin device may sign [`DeviceCert`]s.
+/// Root-signed delegation (decision #18): any device device may sign [`DeviceCert`]s.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct AdminCert {
     pub admin: EndpointId,

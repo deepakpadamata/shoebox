@@ -1,5 +1,5 @@
 //! Blob encryption for Shoebox Cloud (W1-02). Everything the cloud holds is ciphertext; a restore
-//! from the recovery kit alone can decrypt it.
+//! from the root key alone can decrypt it.
 //!
 //! * `CloudSecret` is derived from the library root key, so the 24 words are all a restore needs.
 //! * A blob's key is `k_b = KDF(secret, hash of the plaintext)`: it depends on the content, so the same
@@ -41,7 +41,7 @@ pub struct CloudSecret([u8; 32]);
 
 impl CloudSecret {
     /// Derived from the library root key (domain separated), so a library created before the cloud existed
-    /// gets its secret on first use and the recovery phrase does not change.
+    /// gets its secret on first use and the root key does not change.
     pub fn from_root(root: &KeyPair) -> Self {
         Self(blake3::derive_key(SECRET_CONTEXT, &root.seed()))
     }

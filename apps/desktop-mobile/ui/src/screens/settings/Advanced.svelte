@@ -1,7 +1,7 @@
 <script lang="ts">
   // Advanced (U1-14): the rarely needed and the risky. Copies to keep, relays, rebuilding the
   // search index, diagnostics, watched folders and export (computers), and, in a card of their
-  // own, replacing the recovery phrase and leaving the library.
+  // own, rotating the root key and leaving the library.
   import { onMount } from 'svelte';
   import { api } from '../../lib/api';
   import { fail, refreshState, toast } from '../../lib/store.svelte';

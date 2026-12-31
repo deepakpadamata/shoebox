@@ -139,7 +139,7 @@ enum Cmd {
     },
     /// Stop the running daemon.
     Stop,
-    /// Security alerts (a replaced recovery phrase): list them, or `ack` to clear.
+    /// Security alerts (a replaced root key): list them, or `ack` to clear.
     Alerts {
         #[command(subcommand)]
         action: Option<AlertsCmd>,
@@ -170,10 +170,7 @@ enum DevicesCmd {
         yes: bool,
     },
     /// Give a device another role: keeper, companion or viewer. Any device may do this.
-    Role {
-        device: String,
-        role: String,
-    },
+    Role { device: String, role: String },
 }
 
 #[derive(Subcommand)]
@@ -241,7 +238,6 @@ fn relay(s: &str) -> Result<RelaySetting> {
 async fn client(storage: &std::path::Path) -> Result<Client> {
     Client::connect(&storage.join("control.sock")).await
 }
-
 
 /// `shoebox-keeper import`: plan, ask, start, and follow the import until it ends.
 #[allow(clippy::too_many_arguments)]
@@ -510,8 +506,7 @@ async fn main() -> Result<()> {
             let mut c = client(&storage).await?;
             match action {
                 DevicesCmd::Remove { device } => {
-                    c.call_raw(json!({"cmd":"revoke","device":device}))
-                        .await?;
+                    c.call_raw(json!({"cmd":"revoke","device":device})).await?;
                     println!("Removed {device}. It can no longer connect to this library.");
                 }
                 DevicesCmd::Add { role, yes } => {

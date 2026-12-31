@@ -316,7 +316,7 @@ fn run(
             eta_secs: None,
         })
         .map(|n| json!({ "title": n.title, "body": n.body }));
-        // Security alerts raised while syncing (a new admin, a replaced phrase): shown once each,
+        // Security alerts raised while syncing (a new device, a rotated root key): shown once each,
         // whatever the backup reminder's 24-hour limit says (R1-06).
         let security: Vec<_> = core
             .take_unnotified_alerts()

@@ -96,7 +96,7 @@
     <div class="stack" style="max-width:560px">
       <Banner tone="risk" action="View"><b>212 photos</b> are only on this phone.</Banner>
       <Banner tone="warn" icon="pause">Backup is paused: nothing is reachable.</Banner>
-      <Banner tone="accent" icon="key" ondismiss={() => {}}>Save your recovery kit.</Banner>
+      <Banner tone="accent" icon="key" ondismiss={() => {}}>Root key stored on this device.</Banner>
       <Banner tone="info" icon="check">Everything has two copies.</Banner>
     </div>
   </section>

@@ -313,7 +313,7 @@ async fn cmd_init(cli: &Cli, name: &str, role: &str) -> Result<()> {
     let device = EndpointId(*node.id().as_bytes());
     let backend = HybridBackend::for_node(node.clone(), SystemClock);
     // A real root key (M2-01). The dev tool keeps its seed in dev.json for convenience; real
-    // devices never store it (it lives only in the recovery kit, M2-02).
+    // devices never store it (it lives only in the root key, M2-02).
     let root = KeyPair::generate();
     let (library, cap) = backend.create_library(&root.root_public()).await?;
     let ln =

@@ -58,13 +58,13 @@ pub fn decide(i: NotifyInput) -> Option<Notification> {
     })
 }
 
-/// The system notification for a security alert (R1-06): a new device, or a replaced recovery
+/// The system notification for a security alert (R1-06): a new device, or a rotated root key
 /// phrase. Names the device only; never anything secret.
 pub fn security_notification(alert: &crate::types::SecurityAlert) -> Notification {
-    if alert.kind == "phrase_replaced" {
+    if alert.kind == "root_rotated" {
         Notification {
-            title: "Recovery phrase replaced".into(),
-            body: "Your library's recovery phrase was replaced on another device. Open Shoebox if that was not you."
+            title: "Root key rotated".into(),
+            body: "Your library's root key was rotated on another device. Open Shoebox if that was not you."
                 .into(),
         }
     } else {
@@ -101,8 +101,8 @@ mod tests {
         assert_eq!(n.title, "New device");
         assert!(n.body.contains("Unknown tablet"));
         assert!(!n.body.contains(&"ab".repeat(32)), "no device ids");
-        let n = security_notification(&alert("phrase_replaced"));
-        assert_eq!(n.title, "Recovery phrase replaced");
+        let n = security_notification(&alert("root_rotated"));
+        assert_eq!(n.title, "Root key rotated");
     }
 
     fn input() -> NotifyInput {

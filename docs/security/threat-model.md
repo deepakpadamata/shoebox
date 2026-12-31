@@ -11,7 +11,7 @@ recommended before the public release (see "Not covered").
 | Library metadata (dates, places in EXIF summaries, albums, favorites) | Loro document on each device | reveals habits and places |
 | Device key (iroh endpoint secret) | OS keystore (macOS Keychain, Windows Credential Manager, Secret Service, Android Keystore-wrapped), file fallback `0600` | it is the device's identity; anyone with it can pose as the device |
 | Library root key | **on every device**: stored as the `root-key` setting (seed); any device can re-sign, revoke and rotate | can add devices |
-| Admin/device certificates | in the library, signed by the root | decide who may sync |
+| Device certificates | in the library, signed by any live member (AdminCert wire compat) | decide who may sync |
 | Shared-album capabilities | `shared-albums.json` (`0600`), inside invitations | the key to an album |
 | Invitations and pairing tickets | on screen / pasted | bearer secrets until used |
 
@@ -34,11 +34,11 @@ recommended before the public release (see "Not covered").
 |---|---|---|
 | Ticket entropy and expiry | pairing ticket: 256-bit secret from the OS RNG, expires (default 5 min), single use, per-device attempt limiter (it was global until F14). Album invitation: 128-bit random secret, 7 days by default, single use, expiry checked on both sides | OK |
 | SAS derivation | `blake3::keyed_hash(ticket secret, "shoebox/pair-sas/0" ‖ ids ‖ both nonces)` mod 10⁶; both sides compute and compare | OK (6 digits is the usual trade-off; the ticket secret never crosses the wire) |
-| Certificate chain | device certificates are signed by an admin certificate, admin certificates by the root; revoked devices are listed; unsigned and out-of-chain records are rejected on every replica (`judge`, parallel verification); rotation notices are verified against the root and the identity id | OK (a compromised admin could backdate until F9 was fixed in the second review) |
+| Certificate chain | device certificates are signed by any live member (AdminCert kept on the wire, never gates signing); revoked devices are listed; unsigned and out-of-chain records are rejected on every replica (`judge`, parallel verification); rotation notices are verified against the root and the identity id | OK (a compromised admin could backdate until F9 was fixed in the second review) |
 | Capability handling | the root key is never stored; library capability holds no secret (Loro backend); the album write capability is a secret: **F1 (fixed)** the registry holding it was created with default permissions, now `0600` and tested | Fixed |
 | Keystore usage | iOS/macOS Keychain, Windows, Secret Service via `keyring`; Android Keystore AES-GCM wrapping with migration of plaintext keys; `allowBackup=false` so keys never reach cloud backup | OK (desktop keystore paths compiled but never run: not verified) |
-| Log redaction | tickets/phrases are never passed to `tracing`; the diagnostics bundle redacts names, paths, coordinates, file names, e-mail addresses, invitations (`redact` tests include a hostile line) | OK |
-| Connection gate | with a library, only device-list peers connect; outsiders get pairing, recovery, the album handshake, docs/gossip (guarded by the namespace capability) and — only for album members — blob transfer. **F2 (fixed while building M5)** an earlier draft let album members use any protocol; the allow-list is now per protocol | Fixed |
+| Log redaction | tickets are never passed to `tracing`; the diagnostics bundle redacts names, paths, coordinates, file names, e-mail addresses, invitations (`redact` tests include a hostile line) | OK |
+| Connection gate | with a library, only device-list peers connect; outsiders get pairing, the album handshake, docs/gossip (guarded by the namespace capability) and — only for album members — blob transfer. **F2 (fixed while building M5)** an earlier draft let album members use any protocol; the allow-list is now per protocol | Fixed |
 | Dev HTTP bridge | `desktop-dev-server` exposes every command on loopback with no authentication | **F3 (accepted, hardened 2026-10-26)**: it exists only behind the `http` cargo feature, which no release build enables. A web page the developer has open could reach it (a `text/plain` POST needs no preflight; DNS rebinding could read replies), so it now refuses non-loopback `Host` and `Origin` headers and commands not sent as `application/json`, and will not listen on a non-loopback address (F12) |
 | WebView surface | CSP limits scripts, images and media to the app, `shoebox:` and `blob:`; the `shoebox://` handler serves only photos that are in the library or in an album the device belongs to | OK |
 | Android surface | the debug-only `BurstNow` receiver is not in release builds; the camera permission is requested only when scanning | OK |
@@ -56,18 +56,18 @@ Messages that are relayed or stored and trusted later need their own signature.
 | # | Finding | Status |
 |---|---|---|
 | F8 | Presence messages (gossip) were unsigned; gossip is open to outsiders, so anyone who knew the topic could show a device online or rename it on the Devices screen | **Fixed**: signed with the device key, bound to the topic, accepted only from listed non-revoked devices, replays dropped (A-045) |
-| F9 | A stolen admin device can backdate certs: revoke the real admin "before" its own revocation, undoing it everywhere; a revoked admin can keep adding devices | **Fixed**: only the root key revokes an admin device; once it has, nothing that admin signed counts and the root re-signs what should stay (A-085). Removing a stolen admin phone therefore needs the recovery phrase. Still open: an admin whose admin cert *expired* can backdate to before the expiry (no flow sets an expiry today) |
-| F10 | A rotation notice from a revoked admin is accepted by a member that has not heard of the revocation, and then blocks the real notice | **Fixed**: members that know of the revocation (or the expiry) refuse it; a member that already followed it switches to the real notice when that one revokes, with the root key, the admin it followed |
+| F9 | A stolen admin device can backdate certs: revoke the real admin "before" its own revocation, undoing it everywhere; a revoked admin can keep adding devices | **Fixed**: only the root key revokes a device that holds an AdminCert; once it has, nothing that device signed counts and the root re-signs what should stay (A-085). Still open: an admin whose admin cert *expired* can backdate to before the expiry (no flow sets an expiry today) |
+| F10 | A rotation notice from a revoked device is accepted by a member that has not heard of the revocation, and then blocks the real notice | **Fixed**: members that know of the revocation (or the expiry) refuse it; a member that already followed it switches to the real notice when that one revokes, with the root key, the device it followed |
 | F11 | A contributor could forge an "Owner" membership entry and send `Moved`, taking every member (the owner too) to a space it controls | **Fixed**: `Moved` is accepted only from the inviter a member joined through; the owner's device never follows one (A-081) |
 | F12 | Dev HTTP bridge reachable from web pages (cross-site POST, DNS rebinding) | **Fixed** for the dev tool (see F3) |
 | F13 | Anyone who presented a valid invitation kept blob access permanently and could not be removed if they never wrote a membership entry | **Fixed**: after the 30-minute window only members with an entry and recorded viewers pass the blob gate; the owner can remove a joiner (A-079) |
-| F14 | Pairing and recovery failure limits were global, so any stranger could keep both refused for everyone | **Fixed**: counted per remote device (the secrets cannot be guessed, so the limit only caps wasted work) |
-| F16 | A leaked root key let anyone join as a device (the root key can be rotated) | **Mitigated**: devices with a screen ask before letting a recovery in, and every device alerts on a new admin until the person dismisses it (A-087). A keeper still lets recoveries through (no screen), but the others alert |
-| F17 | A leaked root key was permanent | **Fixed**: the phrase can be replaced (root rotation into a new epoch; the old root's signatures count for nothing there). Someone else holding the old phrase can race a replacement of their own: each device follows the first valid one it hears (A-088) |
+| F14 | Pairing failure limits were global, so any stranger could keep both refused for everyone | **Fixed**: counted per remote device (the secrets cannot be guessed, so the limit only caps wasted work) |
+| F16 | A leaked root key let anyone join as a device (the root key can be rotated) | **Mitigated**: every device alerts on a new device until the person dismisses it (A-087) |
+| F17 | A leaked root key was permanent | **Fixed**: the root key can be rotated (root rotation into a new epoch; the old root's signatures count for nothing there). Someone else holding the old root key can race a replacement of their own: each device follows the first valid one it hears (A-088) |
 | F15 | The album handshake and doc-digest handlers (open to outsiders) waited without limit for the peer to close | **Fixed**: 5 s cap, also on ping and has |
 | — | Album invitation secrets are compared with `==`, not in constant time | Accepted: 128-bit random secrets, single use |
 
-Checked and fine: pairing and recovery proofs (keyed BLAKE3 bound to both ids; root signature over a nonce;
+Checked and fine: pairing proofs (keyed BLAKE3 bound to both ids; root signature over a nonce;
 1 MB message cap), Loro sync (device list only; records signed and checked against the certs; viewers write only
 their own holdings), `has/0` and ping (device list only), iroh-blobs (album peers only, BLAKE3-verified), iroh-docs
 (namespace capability, signed entries), doc-digest (needs the namespace id; reveals only whether this device
@@ -141,5 +141,5 @@ the two issues with real consequences and are fixed. F4 is the one a user should
 * A compromised OS or a malicious app on the same device.
 * Traffic analysis.
 
-Recommended before 1.0: an external review of pairing/recovery/rotation and the album handshake, and
+Recommended before 1.0: an external review of pairing/rotation and the album handshake, and
 a fuzzing pass over `entry_codec`, the Loro wire frames and the strip-location parsers.

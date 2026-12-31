@@ -731,8 +731,6 @@ async fn the_app_adopts_a_library_made_by_the_dev_tool() {
         .is_err());
 }
 
-
-
 /// R1-05: what Settings → About shows, and the licence notices that ship with the app.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn about_names_the_version_the_source_and_the_licences() {
@@ -783,7 +781,6 @@ async fn leaving_a_library_sets_its_data_aside_and_the_next_start_is_a_first_run
     b.create_library("MacBook", "keeper").await.unwrap();
     assert!(b.app_state().await.unwrap().has_library);
 }
-
 
 /// R1-07: the app reads a release feed (here a local one) and shows a newer version until the
 /// banner is dismissed; turning the checks off clears it.

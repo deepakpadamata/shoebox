@@ -108,19 +108,10 @@ impl AppCore {
         })
     }
 
-    /// Set the service's address and/or, once, the recovery phrase that gives the library its cloud secret.
-    pub async fn cloud_setup(
-        &self,
-        url: Option<String>,
-        phrase: Option<String>,
-        invite: Option<String>,
-    ) -> Result<()> {
+    /// Set the service's address and/or, once, from this device's stored root key.
+    pub async fn cloud_setup(&self, url: Option<String>, invite: Option<String>) -> Result<()> {
         let ln = self.ln().await?;
-        if let Some(phrase) = phrase.filter(|p| !p.trim().is_empty()) {
-            ln.enable_cloud()
-                .await
-                .map_err(|_| anyhow!("that is not this library's recovery phrase"))?;
-        }
+        ln.enable_cloud().await?;
         if let Some(url) = url.filter(|u| !u.trim().is_empty()) {
             ln.set_cloud_url(&url).await?;
         }
@@ -190,7 +181,10 @@ impl AppCore {
         let ln = self.ln().await?;
         let expires_ms = days.map(|d| (now_ms() + u64::from(d) * 86_400_000) as i64);
         let _ = (full_size, live);
-        let options = WebShareOptions { full_size: true, expires_ms };
+        let options = WebShareOptions {
+            full_size: true,
+            expires_ms,
+        };
         let album = album_id(album)?;
         let share = ln.create_live_share(&album, options).await?;
         let text = ln.live_share_link(&share).await?;

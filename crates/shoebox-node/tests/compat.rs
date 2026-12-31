@@ -14,7 +14,6 @@ fn every_protocol_name_carries_a_version() {
         LORO_ALPN,
         PAIR_ALPN,
         PING_ALPN,
-    
         ROTATE_ALPN,
         HAS_ALPN,
         ALBUM_ALPN,

@@ -16,7 +16,7 @@ use shoebox_core::hlc::Hlc;
 use shoebox_core::ids::{Blake3Hash, EndpointId, Timestamp};
 use shoebox_core::merge::Lww;
 use shoebox_core::model::{BlobRef, ExifSummary, Gps, ModelId, PhotoRecord};
-use shoebox_ml::{ClipImage, ClipText, AuraFace, YuNet};
+use shoebox_ml::{AuraFace, ClipImage, ClipText, YuNet};
 use shoebox_search::calendar::{Date, Zone};
 use shoebox_search::clip_tokenizer::ClipTokenizer;
 use shoebox_search::encoder::{normalize, ImageEncoder, Rgb, TextEncoder};

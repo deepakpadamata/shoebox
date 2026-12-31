@@ -7,7 +7,7 @@
 //! photos/<photoId hex>                 → StateEntry::Photo
 //! albums/<albumId hex>                 → StateEntry::Album
 //! devices/<deviceId hex>               → StateEntry::Device
-//! admins/<deviceId hex>                → StateEntry::Admin
+//! devices/<deviceId hex>                → StateEntry::Admin
 //! holdings/<deviceId hex>/<blob hex>   → StateEntry::Holding   (written only by that device)
 //! purged/<photoId hex>                 → StateEntry::Purged
 //! settings/<key>                       → StateEntry::Setting

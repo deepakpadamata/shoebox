@@ -96,7 +96,7 @@ the new ones. The switch happens when the document is replaced anyway:
   * Older builds keep it and pass it on, as they do with index records.
 * **Once every current device has announced it,** the rotation starts **automatically**. It is a **refresh rotation**: a
   new epoch with the same root, through the existing `rotate_to` and `shoebox/rotate/0` path.
-  * It is started by an admin device, on idle, the next time it sees every current device's announcement.
+  * It is started by any device, on idle, the next time it sees every current device's announcement.
   * There is no Settings control.
   * Revoked and removed devices don't count, as for every other "every device" check.
   * Each device carries its own holdings into the new epoch, in the new form. Holdings are already carried by their own
@@ -117,7 +117,7 @@ the new ones. The switch happens when the document is replaced anyway:
   holdings.
   * The pairing exchange (`shoebox/pair/0`) needs to learn the joining build's features to do this.
   * The refusal names the update to install.
-  * Recovery (`shoebox/recover/0`) follows the same rule.
+  * Root rotation follows the same rule.
 
 ## Order of work
 
@@ -128,7 +128,7 @@ the new ones. The switch happens when the document is replaced anyway:
    * reading both forms;
    * writing the new form in new libraries only;
    * conformance scenarios.
-4. Feature announcement, the automatic refresh rotation, and the refusal in pairing and recovery.
+4. Feature announcement, the automatic refresh rotation, and the refusal in pairing.
 5. Update `formats.md` (new record kinds, and the `features` record), `CHANGELOG.md` and `phone-memory.md`.
 
 ## Done when
@@ -150,7 +150,7 @@ the new ones. The switch happens when the document is replaced anyway:
 
 * **No per-blob "held since" time.** Nothing needs it. One time per record is enough, and `Holding.since` goes.
 * **The refresh rotation is automatic** once every current device announces that it reads the new form.
-* **Pairing and recovery refuse a build that can't read the new form** after the switch. They don't just warn.
+* **Pairing refuses a build that can't read the new form** after the switch. They don't just warn.
 
 ## Still open
 

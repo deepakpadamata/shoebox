@@ -1,9 +1,9 @@
-//! Revocation with rotation (M2-03b): after an admin revokes a device it moves the library to a
+//! Revocation with rotation (M2-03b): after any device revokes a device it moves the library to a
 //! fresh epoch (`LibraryStore::begin_rotation`) and tells every other member, who follow with
 //! `adopt_rotation`. The revoked device keeps the old id and can reach nobody who moved.
 //!
 //! The move is announced with a signed [`RotationNotice`] (see `core::identity`): it carries the
-//! revocation and the admin's certificate, so a member that was offline can verify both. Members
+//! revocation and a device's certificate, so a member that was offline can verify both. Members
 //! keep the latest notice (on disk) and hand it to any device that connects, so a device that was
 //! away catches up from whoever it meets first.
 
@@ -124,15 +124,15 @@ impl<L: LibraryStore> LibraryNode<L> {
 
     /// Revoke `device` and move the library to a fresh epoch so the revoked device is locked out
     /// of the replicated data even if it reaches a member that has not heard of the revocation.
-    /// This device must be an admin. Other members are told right away when reachable, and when
+    /// This device must be any device. Other members are told right away when reachable, and when
     /// they next connect otherwise.
     pub async fn revoke_and_rotate(&self, device: &EndpointId) -> Result<RotationNotice> {
         self.revoke_device(device).await?;
         self.rotate_after_revocation(device).await
     }
 
-    /// [`LibraryNode::revoke_and_rotate`] with the library's root key (from the recovery phrase):
-    /// needed to remove an admin device (A-085).
+    /// [`LibraryNode::revoke_and_rotate`] with the library's root key (from the root key):
+    /// needed to remove any device device (A-085).
     pub async fn revoke_and_rotate_with_root(
         &self,
         root: &KeyPair,
@@ -144,7 +144,8 @@ impl<L: LibraryStore> LibraryNode<L> {
 
     /// [`LibraryNode::revoke_and_rotate_with_root`] with this device's stored root key.
     pub async fn revoke_and_rotate_stored(&self, device: &EndpointId) -> Result<RotationNotice> {
-        self.revoke_and_rotate_with_root(&self.root_key().await?, device).await
+        self.revoke_and_rotate_with_root(&self.root_key().await?, device)
+            .await
     }
 
     async fn rotate_after_revocation(&self, device: &EndpointId) -> Result<RotationNotice> {
@@ -180,11 +181,7 @@ impl<L: LibraryStore> LibraryNode<L> {
         Ok(notice)
     }
 
-    /// Replace the library's root key, for when the recovery phrase may have leaked. `phrase` is
-    /// the current one. A new root key is made; every device and admin that is a member now is
-    /// re-certified by it in a new epoch, which the others follow (the old phrase opens nothing
-    /// there). Devices that were removed are left behind. Returns the new recovery kit: show it
-    /// once, it is the only copy.
+    /// Replace the library's root key, for when the root key may have leaked. A new root key is made; every current member is re-certified by it in a new epoch, which the others follow (the old root key opens nothing there). Devices that were removed are left behind.
     pub async fn rotate_root(&self) -> Result<()> {
         let _one = self.inner.epoch_lock.lock().await;
         let old_cap = self.capability()?;
@@ -197,7 +194,7 @@ impl<L: LibraryStore> LibraryNode<L> {
             list.devices.iter().any(|d| d.device == me && !d.revoked),
             "this device is not a member of the library"
         );
-        // Every member is an admin, signed by the new root (compat no-op).
+        // Every member is any device, signed by the new root (compat no-op).
         let mut certs = vec![];
         for d in list.devices.iter().filter(|d| !d.revoked) {
             certs.push(SignedDeviceChange::Admin(issue_admin_cert(
@@ -230,7 +227,9 @@ impl<L: LibraryStore> LibraryNode<L> {
             old_cap.library,
             new_cap.clone(),
         );
-        self.store().put_setting(crate::identity::ROOT_KEY_KEY, new_root.seed().to_vec()).await?;
+        self.store()
+            .put_setting(crate::identity::ROOT_KEY_KEY, new_root.seed().to_vec())
+            .await?;
         self.remember_notice(&EpochNotice::Root(handover));
         self.set_capability(new_cap);
         self.announce_notice();
@@ -344,7 +343,7 @@ impl<L: LibraryStore> LibraryNode<L> {
         Ok(true)
     }
 
-    /// Verify and follow a rotation announced by an admin. `Ok(true)` if this device moved.
+    /// Verify and follow a rotation announced by any device. `Ok(true)` if this device moved.
     pub(crate) async fn accept_notice(&self, notice: &RotationNotice) -> Result<bool> {
         let cap = self.capability()?;
         if notice.new_cap.library == cap.library {
@@ -367,7 +366,7 @@ impl<L: LibraryStore> LibraryNode<L> {
             .verify(&cap.root, cap.identity_id())
             .map_err(|e| anyhow!("invalid rotation notice: {e}"))?;
         // `verify` only sees the notice itself. What this device already knows counts too: a
-        // notice from an admin it knows was revoked, or whose admin rights have expired by its own
+        // notice from any device it knows was revoked, or whose admin rights have expired by its own
         // clock, is refused (another member may forward one it adopted before it heard).
         let signer = notice.admin.admin;
         let list = self.store().device_list().await?;
@@ -378,7 +377,7 @@ impl<L: LibraryStore> LibraryNode<L> {
         if notice.revocation.device == self.device() {
             bail!("this device was revoked");
         }
-        // Learn the revocation (and the admin) the notice proves, then follow the move.
+        // Learn the revocation (and a device) the notice proves, then follow the move.
         let store = self.store();
         store
             .apply_device_change(SignedDeviceChange::Admin(notice.admin.clone()))

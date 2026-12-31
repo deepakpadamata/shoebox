@@ -16,7 +16,7 @@ Flags (each also an environment variable where marked): `--data-dir` (`SHOEBOX_C
 ## Owner calls (signed)
 
 Every `/v1/...` call carries `Authorization: Shoebox <hex>`: a `CloudAuth` (`shoebox_core::cloud_auth`), the sending
-device's certificate (and its admin's, if an admin certified it), signed over the method, the path and query, the time
+device's certificate, signed over the method, the path and query, the time
 and the BLAKE3 hash of the body, under the domain `shoebox/cloud-request/v1`. A request is good for five minutes either
 side of the service's clock. The service keeps the library's root public key from the first request it sees (while
 registration is open) and checks every later chain against it: **the first request fixes a library's root, so a library

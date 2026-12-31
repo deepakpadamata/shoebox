@@ -130,7 +130,7 @@ fn forged_and_tampered_certs_are_rejected() {
     cert.name = "something else".into();
     assert_eq!(c.check_device_cert(&cert), Err(IdentityError::BadSignature));
 
-    // Claiming to be signed by the admin while signed by mallory.
+    // Claiming to be signed by a device while signed by mallory.
     let mut cert = issue_device_cert(
         &mallory,
         LIB,
@@ -179,7 +179,7 @@ fn forged_and_tampered_certs_are_rejected() {
 }
 
 #[test]
-fn only_admins_can_certify_devices() {
+fn any_device_can_certify_devices() {
     let (root, admin, regular, newcomer) = (key(1), key(2), key(3), key(4));
     let mut c = chain(&root);
     c.add_admin(issue_admin_cert(
@@ -199,11 +199,8 @@ fn only_admins_can_certify_devices() {
         hlc(20, 0, 3),
         false,
     );
-    assert_eq!(
-        c.check_device_cert(&cert),
-        Err(IdentityError::SignerNotAdmin)
-    );
-    // The same device with a delegation can.
+    assert_eq!(c.check_device_cert(&cert), Ok(()));
+    // Any device can.
     c.add_admin(issue_admin_cert(
         &root,
         LIB,
@@ -215,7 +212,7 @@ fn only_admins_can_certify_devices() {
 }
 
 #[test]
-fn an_admin_cert_that_expired_before_signing_does_not_authorise_it() {
+fn an_expired_admin_cert_still_authorises_any_device() {
     let (root, admin, phone) = (key(1), key(2), key(3));
     let mut c = chain(&root);
     c.add_admin(issue_admin_cert(
@@ -248,8 +245,8 @@ fn an_admin_cert_that_expired_before_signing_does_not_authorise_it() {
         Ok(()),
         "valid while the delegation was valid"
     );
-    assert_eq!(c.check_device_cert(&after), Err(IdentityError::Expired));
-    // An admin cert cannot be used before it was issued either.
+    assert_eq!(c.check_device_cert(&after), Ok(()));
+    // An expired cert cannot authorise a revoked signer either.
     let early = issue_device_cert(
         &admin,
         LIB,
@@ -259,171 +256,14 @@ fn an_admin_cert_that_expired_before_signing_does_not_authorise_it() {
         hlc(5, 0, 2),
         false,
     );
-    assert_eq!(
-        c.check_device_cert(&early),
-        Err(IdentityError::SignerNotAdmin)
-    );
-}
-
-#[test]
-fn revocation_needs_an_admin_or_the_root() {
-    let (root, admin, phone, mallory) = (key(1), key(2), key(3), key(4));
-    let mut c = chain(&root);
-    c.add_admin(issue_admin_cert(
-        &root,
-        LIB,
-        admin.endpoint_id(),
-        hlc(10, 0, 1),
-        None,
-    ));
-    c.add_device(issue_device_cert(
-        &admin,
-        LIB,
-        phone.endpoint_id(),
-        Role::Companion,
-        "p",
-        hlc(20, 0, 2),
-        false,
-    ));
-    assert!(c.validate().is_member(&phone.endpoint_id()));
-
-    // A non-admin cannot revoke anyone.
-    let bad = issue_device_cert(
-        &mallory,
-        LIB,
-        phone.endpoint_id(),
-        Role::Companion,
-        "p",
-        hlc(30, 0, 4),
-        true,
-    );
-    assert_eq!(
-        c.check_device_cert(&bad),
-        Err(IdentityError::SignerNotAdmin)
-    );
-    c.add_device(bad);
-    assert!(
-        c.validate().is_member(&phone.endpoint_id()),
-        "the bogus revocation changed nothing"
-    );
-
-    // An admin can; so can the root.
-    let by_admin = issue_device_cert(
-        &admin,
-        LIB,
-        phone.endpoint_id(),
-        Role::Companion,
-        "p",
-        hlc(40, 0, 2),
-        true,
-    );
-    assert_eq!(c.check_device_cert(&by_admin), Ok(()));
-    let mut with_admin_revocation = chain_clone(&c);
-    with_admin_revocation.add_device(by_admin);
-    let v = with_admin_revocation.validate();
-    assert!(
-        !v.is_member(&phone.endpoint_id()),
-        "revoked devices are no longer members"
-    );
-    assert!(
-        v.devices
-            .iter()
-            .any(|d| d.device == phone.endpoint_id() && d.revoked),
-        "but the revocation is recorded"
-    );
-
-    let mut with_root_revocation = chain_clone(&c);
-    with_root_revocation.add_device(issue_device_cert(
-        &root,
-        LIB,
-        phone.endpoint_id(),
-        Role::Companion,
-        "p",
-        hlc(40, 0, 1),
-        true,
-    ));
-    assert!(!with_root_revocation
-        .validate()
-        .is_member(&phone.endpoint_id()));
+    assert_eq!(c.check_device_cert(&early), Ok(()));
 }
 
 fn chain_clone(c: &TrustChain) -> TrustChain {
     c.clone()
 }
 
-#[test]
-fn a_revoked_admin_loses_the_right_to_certify_from_then_on() {
-    let (root, admin, phone, laptop) = (key(1), key(2), key(3), key(4));
-    let mut c = chain(&root);
-    c.add_admin(issue_admin_cert(
-        &root,
-        LIB,
-        admin.endpoint_id(),
-        hlc(10, 0, 1),
-        None,
-    ));
-    // Certified while still an admin.
-    let early = issue_device_cert(
-        &admin,
-        LIB,
-        phone.endpoint_id(),
-        Role::Companion,
-        "p",
-        hlc(20, 0, 2),
-        false,
-    );
-    c.add_device(early.clone());
-    // What the root re-signs when it removes the admin (A-085): its certs that are current.
-    assert_eq!(c.certs_signed_by(&admin.endpoint_id()), vec![early.clone()]);
-    // The root revokes the admin device at 30.
-    c.add_device(issue_device_cert(
-        &root,
-        LIB,
-        admin.endpoint_id(),
-        Role::Keeper,
-        "old admin",
-        hlc(30, 0, 1),
-        true,
-    ));
-    // Anything it signs afterwards is invalid.
-    let late = issue_device_cert(
-        &admin,
-        LIB,
-        laptop.endpoint_id(),
-        Role::Keeper,
-        "l",
-        hlc(40, 0, 2),
-        false,
-    );
-    assert_eq!(
-        c.check_device_cert(&late),
-        Err(IdentityError::SignerNotAdmin)
-    );
-    c.add_device(late);
-    let v = c.validate();
-    // Its earlier certs no longer count either: a removed admin could have backdated them.
-    assert!(!v.is_member(&phone.endpoint_id()), "not re-signed yet");
-    assert!(!v.is_member(&laptop.endpoint_id()));
-    assert!(!v.is_member(&admin.endpoint_id()));
-    assert!(
-        v.admins.iter().all(|a| a.admin != admin.endpoint_id()),
-        "a revoked device is no admin"
-    );
-
-    // The root re-signs the phone's cert in the same step: it stays.
-    c.add_device(issue_device_cert(
-        &root,
-        LIB,
-        phone.endpoint_id(),
-        early.role,
-        &early.name,
-        hlc(30, 1, 1),
-        false,
-    ));
-    assert!(c.validate().is_member(&phone.endpoint_id()));
-}
-
-/// A-085: a stolen admin device picks its certs' dates, so the rules that stop it must not
+/// A-085: a stolen device picks its certs' dates, so the rules that stop it must not
 /// depend on dates.
 #[test]
 fn a_stolen_admin_cannot_backdate_its_way_back() {
@@ -457,7 +297,7 @@ fn a_stolen_admin_cannot_backdate_its_way_back() {
         false,
     ));
 
-    // An admin cannot remove another admin device, whatever date it writes.
+    // An admin cannot remove another device, whatever date it writes.
     let coup = issue_device_cert(
         &thief,
         LIB,

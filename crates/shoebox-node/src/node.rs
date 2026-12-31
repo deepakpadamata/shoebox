@@ -69,7 +69,7 @@ impl FetchReport {
 pub const PING_ALPN: &[u8] = b"shoebox/ping/0";
 /// ALPN of the pairing protocol (M2-04). Open to devices that are not in the device list yet.
 pub const PAIR_ALPN: &[u8] = b"shoebox/pair/0";
-/// ALPN of the root-key recovery handshake (M2-02/A-060). Open to devices that are not listed.
+/// ALPN of the root-key handshake (M2-02/A-060). Open to devices that are not listed.
 /// ALPN a shared-album joiner uses to present its invitation to the inviter (M5). Open to
 /// devices that are not listed.
 pub const ALBUM_ALPN: &[u8] = b"shoebox/album/0";
@@ -128,22 +128,22 @@ pub enum NodeEvent {
     },
     /// This device's own revocation reached it: it no longer belongs to the library.
     RemovedFromLibrary,
-    /// A device rejoined the library with the recovery phrase through this one (after approval,
-    /// where this device asks). It is now an admin.
+    /// A device rejoined the library with the root key through this one (after approval,
+    /// where this device asks). It is now any device.
     DeviceJoined {
         device: shoebox_core::ids::EndpointId,
         name: String,
     },
-    /// A device joined / became admin (compat: every device is an admin). Emitted on recovery
+    /// A device joined (compat: every device is a member). Emitted on join
     /// and `make_admin` so old alerts still fire.
     AdminAdded {
         device: shoebox_core::ids::EndpointId,
         name: String,
     },
-    /// This device followed a root handover: the library's recovery phrase was replaced on
-    /// another device, and the old phrase no longer opens it.
+    /// This device followed a root handover: the library's root key was replaced on
+    /// another device, and the old root key no longer opens it.
     RootRotated,
-    /// This device's certified role changed (an admin or the recovery phrase changed it); the
+    /// This device's certified role changed (any device or the root key changed it); the
     /// node already follows it. Persist it where the app keeps its settings.
     RoleChanged {
         role: shoebox_core::model::Role,
@@ -288,7 +288,7 @@ impl PeerTracker {
         }
     }
 
-    /// What a peer outside the device list may still do. Pairing and recovery are how devices
+    /// What a peer outside the device list may still do. Pairing is how devices
     /// get in. Namespace sync and gossip are guarded by the namespace capability, which only
     /// shared albums use. Blob transfer is open only to members of a shared album. A browser opening a Live web
     /// link is nobody's device: the webview protocol answers only for a share whose id the caller knows, with
@@ -450,7 +450,7 @@ struct Inner {
     lookup: MemoryLookup,
     events: broadcast::Sender<NodeEvent>,
     tracker: PeerTracker,
-    /// The endpoint secret, kept to sign device certificates as an admin (M2-04).
+    /// The endpoint secret, kept to sign device certificates as any device (M2-04).
     secret_seed: [u8; 32],
     pub(crate) pair_slot: crate::pairing::PairSlot,
     loro_slot: crate::ext::ExtSlot,
@@ -712,11 +712,10 @@ impl Node {
         self.inner.id
     }
 
-    /// This device's signing key (the endpoint key), for certificates it issues as an admin.
+    /// This device's signing key (the endpoint key), for certificates it issues as any device.
     pub fn device_key(&self) -> shoebox_core::identity::KeyPair {
         shoebox_core::identity::KeyPair::from_seed(self.inner.secret_seed)
     }
-
 
     /// Where a library node registers its rotation-notice handler.
     pub(crate) fn rotate_slot(&self) -> &crate::ext::ExtSlot {

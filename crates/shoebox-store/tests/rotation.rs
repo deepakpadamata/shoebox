@@ -33,7 +33,7 @@ async fn revoking_a_device_moves_the_others_to_a_new_epoch() {
     .await
     .expect("everyone starts in sync");
 
-    // Node 2 is away while the admin revokes node 3.
+    // Node 2 is away while a device revokes node 3.
     c.take_offline(2);
     let mut events = c.node(1).events();
     let victim = core_id(&c, 3);
@@ -116,8 +116,8 @@ async fn only_admins_can_rotate_and_forged_notices_are_ignored() {
     c.shutdown().await;
 }
 
-/// A-085: a stolen admin device. Another admin cannot remove it on its own (that would let a thief
-/// remove the real admin too); the recovery phrase can. Devices the thief had certified stay, and a
+/// A-085: a stolen device. Another admin cannot remove it on its own (that would let a thief
+/// remove the real admin too); the root key can. Devices the thief had certified stay, and a
 /// member that already followed the thief's own rotation switches to the real one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_stolen_admin_is_removed_with_the_root_key() {
@@ -193,12 +193,12 @@ async fn a_stolen_admin_is_removed_with_the_root_key() {
     .await
     .expect("everyone knows both admins and who certified device 3");
 
-    // Without the phrase an admin cannot remove another admin.
+    // Without the root key any device cannot remove another admin.
     let err = nodes[0].revoke_and_rotate(&thief).await.unwrap_err();
     assert!(format!("{err:#}").contains("recovery phrase"), "{err:#}");
 
     // The member is away, and the phone hears nothing, while the real admin removes the phone
-    // with the phrase.
+    // with the root key.
     c.partition(0, 2);
     c.partition(1, 2);
     c.partition(2, 3); // or device 3 passes the real notice on to the member before the thief's
@@ -226,7 +226,7 @@ async fn a_stolen_admin_is_removed_with_the_root_key() {
         .unwrap());
     assert_eq!(nodes[2].library_id(), thief_notice.new_cap.library);
 
-    // Back in touch, the real notice wins: it removes, with the root key, the admin it followed.
+    // Back in touch, the real notice wins: it removes, with the root key, a device it followed.
     c.heal();
     assert!(nodes[2].accept_notice_for_test(&real_notice).await.unwrap());
     assert_eq!(nodes[2].library_id(), real_notice.new_cap.library);
@@ -249,9 +249,11 @@ async fn a_stolen_admin_is_removed_with_the_root_key() {
     c.shutdown().await;
 }
 
-fn rig_root(rig: &Rig) -> shoebox_core::identity::KeyPair { rig.root.clone() }
+fn rig_root(rig: &Rig) -> shoebox_core::identity::KeyPair {
+    rig.root.clone()
+}
 
-/// Root rotation (the recovery phrase may have leaked): a device that is no admin, with the
+/// Root rotation (the root key may have leaked): a device that is no admin, with the
 /// current phrase, hands the library over to a new root. Everyone who is a member now follows,
 /// also one that was away; the photos are still there; the old phrase opens nothing any more and
 /// the new one does.
@@ -270,8 +272,11 @@ async fn the_root_key_can_be_replaced() {
     .await
     .expect("in sync");
     let old_root = rig.root.clone();
-    nodes[1].store().put_setting("root-key", old_root.seed().to_vec()).await.unwrap();
-
+    nodes[1]
+        .store()
+        .put_setting("root-key", old_root.seed().to_vec())
+        .await
+        .unwrap();
 
     c.take_offline(2);
     let replaced = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -340,8 +345,13 @@ async fn the_first_valid_handover_wins() {
         n.enforce_membership().await.unwrap();
     }
     let root = rig.root.clone();
-    for n in &nodes { n.store().put_setting("root-key", root.seed().to_vec()).await.unwrap(); }
-    // Two holders of the phrase act at once, each unaware of the other; node 2 hears neither yet.
+    for n in &nodes {
+        n.store()
+            .put_setting("root-key", root.seed().to_vec())
+            .await
+            .unwrap();
+    }
+    // Two holders of the root key act at once, each unaware of the other; node 2 hears neither yet.
     c.partition(0, 1);
     c.partition(0, 2);
     c.partition(1, 2);

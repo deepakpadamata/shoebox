@@ -15,7 +15,7 @@ A connection opens one of these by name; a peer that does not serve a name refus
 | Name | What | Who may open it |
 |---|---|---|
 | `shoebox/pair/0` | pairing a new device (`pairing.rs`) | anyone with a ticket |
-| `shoebox/recover/0` | rejoining with the recovery phrase (`recover.rs`) | anyone; needs the root key |
+| `shoebox/recover/0` | (removed) rejoining with the root key | anyone; needs the root key |
 | `shoebox/album/0` | shared-album invitations and moves (`shoebox-store` `shared.rs`) | anyone; checked per message |
 | `shoebox/rotate/0` | epoch notices: a postcard `EpochNotice` (revocation or root handover) (`rotation.rs`) | listed devices |
 | `shoebox/loro/0` | library sync (`shoebox-store-loro` `net.rs`) | listed devices |
@@ -38,11 +38,11 @@ Each signature or keyed hash starts with its domain, so one can never be replaye
 | Domain | Signs / hashes |
 |---|---|
 | `shoebox/device-cert/v1` | device certificates |
-| `shoebox/admin-cert/v1` | admin certificates |
+| `shoebox/admin-cert/v1` | admin certificates (wire compat only; auto-issued, never gates signing) |
 | `shoebox/rotation/v1` | revocation notices (`RotationNotice`) |
 | `shoebox/root-handover/v1` | root handovers (`RootHandover`), by the old and the new root |
 | `shoebox/presence-msg/1` | presence messages |
-| `shoebox/recover/v1` | the recovery challenge answer |
+| `shoebox/recover/v1` | (removed) the recovery challenge answer |
 | `shoebox/pair-proof/0` | the pairing proof (keyed BLAKE3) |
 | `shoebox/pair-sas/0` | the six-digit pairing code (keyed BLAKE3) |
 | `shoebox/pair-ticket-id/0` | the pairing ticket's lookup id |
@@ -79,7 +79,7 @@ Library settings with a meaning (LWW per key, opaque bytes):
 | Key | Value |
 |---|---|
 | `redundancy.target` | one byte: copies to keep |
-| `recovery_kit_saved` | one byte |
+| `root-key` | 32-byte root key seed (replaces `recovery_kit_saved`) |
 | `search.people` | one byte: 0 = people (faces) off for the library; absent or anything else = on (S1-17) |
 | `people.snapshot` | postcard `BlobRef` of the newest people grouping snapshot (postcard `shoebox_search::people::Snapshot`, version 1), kept as search data (S1-18) |
 | `people.me` | 16 bytes: the `PersonId` that is "me" (S1-18) |
@@ -91,9 +91,9 @@ Library settings with a meaning (LWW per key, opaque bytes):
 | Prefix | What |
 |---|---|
 | `shoebox-pair1…` | pairing ticket (QR) |
-| `shoebox-peer1…` | a device's link, for recovery (no secret) |
+| `shoebox-peer1…` | (removed) a device's link, for recovery (no secret) |
 | `shoebox-library1…` | developer ticket (`shoebox-dev` only) |
-| 24 BIP39 words | the recovery phrase: the root key's seed |
+| 24 BIP39 words | (removed) the recovery phrase: the root key's seed |
 
 ## On disk: layout 2 (0.1.0)
 
@@ -126,7 +126,7 @@ Node data dir (the keeper storage dir is one, plus `keeper.json`, `keeper.lock`,
 | `holder-confirmations.json` | who confirmed holding which original (free-up) |
 | `tmp-posters/` | a keeper's temporary copy of the video it is making a poster frame for (A-154); deleted after each batch, safe to delete |
 | `epoch-notice.bin` | the latest epoch notice, postcard `EpochNotice` (layout 2; layout 1 had `rotation-notice.bin`) |
-| `admins-seen.bin` | admins this device has seen, for new-admin alerts |
+| `admins-seen.bin` | (removed) admins this device has seen, for new-admin alerts |
 | `search/vec-<model>.bin` | the picture vectors of one model (S1-12): `"SBVX"`, version 1, model, dims, count, ids, scales, binary codes, then the 8-bit vectors. **A derived cache**, rebuilt from the shards |
 | `search/indexer-since` | when this device first indexed (milliseconds), where the 48-hour takeover counts from (S1-11) |
 | `search.json` (app data folder) | this device's search settings (`{"index": bool}`) |

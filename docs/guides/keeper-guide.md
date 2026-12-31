@@ -58,22 +58,18 @@ shoebox-keeper service install --print    # show the unit without installing
 Data lives in `~/.local/share/shoebox` (`~/Library/Application Support/shoebox` on macOS) unless you pass
 `--storage DIR` or set `$SHOEBOX_STORAGE`. Put it on the big disk, in a folder of its own (not the disk's
 top folder): the service waits for that folder, so a keeper that starts before the disk is mounted retries
-until it is, instead of starting an empty keeper on the system disk. Back up that directory *only* if you also
-back up the 24-word recovery phrase separately.
+until it is, instead of starting an empty keeper on the system disk. Back up that directory; the root key is stored inside it.
 
 ## Everyday commands
 
 | Command | Use |
 |---|---|
 | `status [--json]` | what the keeper holds and who it talks to |
-| `alerts` / `alerts ack` | security alerts: a new admin device, or a replaced recovery phrase; `status` shows them first until you `ack` |
+| `alerts` / `alerts ack` | security alerts: a new device, or a rotated root key; `status` shows them first until you `ack` |
 | `devices` | list devices (by id, name, role) |
-| `devices add [--role companion\|keeper\|viewer]` | add a new device: prints a pairing string to paste into the other device's app (*Add this device to an existing library*), then asks you to compare the six-digit code. The keeper must be an admin (`devices make-admin` first) |
-| `devices remove <device> [--phrase]` | remove a device (a device is its name or the start of its id). The keeper must be an admin, and the device not one; with `--phrase` any device can go |
-| `devices role <device> keeper\|companion\|viewer [--phrase]` | change a device's role |
-| `devices make-admin <device>` | make a device an admin (asks for your recovery phrase; typing is hidden). Run it on the keeper itself to make the keeper an admin: `devices make-admin <this keeper's name>` |
-| `devices replace-phrase` | replace the recovery phrase after it may have been seen; prints the new 24 words once |
-| `address` | the link another device needs to recover through this keeper |
+| `devices add [--role companion\|keeper\|viewer]` | add a new device: prints a pairing string to paste into the other device's app (*Add this device to an existing library*), then asks you to compare the six-digit code. Any device may pair. |
+| `devices remove <device>` | remove a device (a device is its name or the start of its id). Any device may do this |
+| `devices role <device> keeper\|companion\|viewer` | change a device's role |
 | `album list` / `album join <invitation>` / `album keep <id>` / `album drop <id>` | shared albums the keeper is in; `keep` makes it hold every original of an album |
 | `import <parts or folder>…` | import a Google Takeout or an iCloud Photos export that is on the keeper's disk (see below) |
 | `search "<query>" [--limit N] [--json]` | search the library on the keeper itself |

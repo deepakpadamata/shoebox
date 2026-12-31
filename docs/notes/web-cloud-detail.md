@@ -12,7 +12,7 @@ read-only, single-album viewer remains (see `docs/notes/viewer.md`).
 
 ### The link is a key, the bytes are ciphertext
 - `crates/shoebox-core/src/cloud.rs` (214 lines): `CloudSecret` (from the
-  root key, in the recovery kit), `BlobKey = HKDF(secret, blake3(plaintext))`,
+  root key (stored per-device), `BlobKey = HKDF(secret, blake3(plaintext))`,
   `Sealed` = ChaCha20-Poly1305 + `cid = blake3(ciphertext)`. Golden bytes;
   1 GiB sealed in 10.7 MB resident.
 - `crates/shoebox-core/src/share.rs` (369 lines): `ShareKey`, `Manifest`
@@ -22,7 +22,7 @@ read-only, single-album viewer remains (see `docs/notes/viewer.md`).
   50k items = 9.2 MB (under 10 MB, close).
 - `crates/shoebox-core/src/cloud_auth.rs`: `CloudAuth` — a device cert +
   admin chain signed over method/path/query/time/body hash, 5-minute skew.
-  (The admin chain is the compat no-op now; every device is an admin.)
+  (The admin chain is wire compat only; any live member may sign.)
 
 ### The service (`apps/cloud`, ~3,200 lines)
 - `api.rs` (1,486): owner calls — `POST /v1/uploads` (tokens, quota reserve,

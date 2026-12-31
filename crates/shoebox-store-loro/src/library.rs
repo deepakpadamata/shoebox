@@ -71,7 +71,7 @@ fn author_prefix(device: &EndpointId) -> String {
 /// Which records follow a library into its next epoch.
 #[derive(Clone, Copy)]
 pub(crate) enum Carry {
-    /// Everything still valid (the admin that starts a rotation).
+    /// Everything still valid (a device that starts a rotation).
     All,
     /// What this device wrote itself plus the device list (members following a rotation).
     Own,

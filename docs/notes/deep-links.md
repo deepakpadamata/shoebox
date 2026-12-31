@@ -42,9 +42,7 @@ Capability links (the URL itself is a secret — treat like the QR):
    Same fragment as the web viewer link (`/a#…`), but if the app is
    installed it opens the album inside the app (and downloads originals)
    instead of the web viewer. (New; needs the app to know the share.)
-4. **Recovery** — `https://shoebox.dpkp.dev/recover?phrase=<24 words>`
-   Pre-fills the recovery phrase. Nice, but 24 words in a URL bar is ugly
-   and leaks in history — only if the recovery-kit decision keeps it.
+4. **Recovery** — removed with the recovery kit (root key is stored per-device).
 
 Plain links (no capability — safe to share freely):
 

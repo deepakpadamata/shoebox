@@ -64,21 +64,40 @@ pub const OCR_REC: ModelFile = ModelFile {
 
 pub const OCR_DICT: ModelFile = ModelFile {
     name: "ocr-dict-ppocrv6.txt",
-    blake3: [112, 7, 240, 3, 174, 84, 27, 95, 79, 139, 1, 139, 191, 46, 68, 155, 33, 8, 16, 54, 200, 57, 253, 151, 124, 139, 232, 221, 92, 67, 130, 92],
+    blake3: [
+        112, 7, 240, 3, 174, 84, 27, 95, 79, 139, 1, 139, 191, 46, 68, 155, 33, 8, 16, 54, 200, 57,
+        253, 151, 124, 139, 232, 221, 92, 67, 130, 92,
+    ],
     size: 74947,
-    url: "https://github.com/deepakpadamata/shoebox/releases/download/models-v2/ocr-dict-ppocrv6.txt",
+    url:
+        "https://github.com/deepakpadamata/shoebox/releases/download/models-v2/ocr-dict-ppocrv6.txt",
 };
 
-pub const ALL: &[ModelFile] = &[CLIP_TEXT, CLIP_IMAGE, CLIP_TOKENIZER, FACE_DETECT, FACE_EMBED, OCR_DET, OCR_REC, OCR_DICT];
+pub const ALL: &[ModelFile] = &[
+    CLIP_TEXT,
+    CLIP_IMAGE,
+    CLIP_TOKENIZER,
+    FACE_DETECT,
+    FACE_EMBED,
+    OCR_DET,
+    OCR_REC,
+    OCR_DICT,
+];
 
 pub const CLIP_PREPROCESS: &str = "siglip2-base-patch32-256 static W8A8; image: 256 px square (bicubic), mean 0.5, std 0.5; text: SigLIP2 SentencePiece, 64 tokens; L2-normalised 768-d";
 
-pub const CLIP_MODEL: ModelId = ModelId([3, 99, 177, 15, 227, 127, 71, 53, 218, 129, 118, 96, 166, 161, 76, 235, 12, 138, 173, 143, 24, 175, 119, 90, 132, 36, 141, 244, 28, 243, 159, 191]);
+pub const CLIP_MODEL: ModelId = ModelId([
+    3, 99, 177, 15, 227, 127, 71, 53, 218, 129, 118, 96, 166, 161, 76, 235, 12, 138, 173, 143, 24,
+    175, 119, 90, 132, 36, 141, 244, 28, 243, 159, 191,
+]);
 
 pub const CLIP_DIMS: usize = 768;
 
 pub const FACES_PREPROCESS: &str = "yunet-2023mar on the upright preview or original (EXIF orientation applied, at most 2048 px) letterboxed into 640 (BGR, 0-255), score >= 0.8, NMS 0.3, faces >= 40 px; auraface-v1-glent100 on the face aligned to the ArcFace 112 template (RGB, 0-255); L2-normalised 512-d";
 
-pub const FACES_MODEL: ModelId = ModelId([26, 34, 240, 5, 161, 244, 173, 231, 191, 28, 250, 141, 41, 71, 34, 229, 247, 198, 90, 158, 26, 123, 0, 238, 255, 47, 22, 22, 168, 9, 43, 228]);
+pub const FACES_MODEL: ModelId = ModelId([
+    26, 34, 240, 5, 161, 244, 173, 231, 191, 28, 250, 141, 41, 71, 34, 229, 247, 198, 90, 158, 26,
+    123, 0, 238, 255, 47, 22, 22, 168, 9, 43, 228,
+]);
 
 pub const FACE_DIMS: usize = 512;

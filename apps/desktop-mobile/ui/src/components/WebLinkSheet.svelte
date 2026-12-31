@@ -22,7 +22,6 @@
   let expiry = $state('90');
   let busy = $state('');
   let url = $state('');
-  let phrase = $state('');
   let invite = $state('');
   let qr = $state(false);
   // Set-up, one question at a time.
@@ -74,7 +73,7 @@
     if (!open) return;
     album;
     untrack(() => {
-      busy = ''; phrase = ''; invite = ''; check = null; qr = false; started = false; stepNo = 0;
+      busy = ''; invite = ''; check = null; qr = false; started = false; stepNo = 0;
       void load().then(loadCheck);
     });
   });
@@ -82,8 +81,8 @@
   async function setup() {
     busy = 'setup';
     try {
-      await api.cloudSetup(url.trim() || null, phrase.trim() || null, invite.trim() || null);
-      phrase = ''; invite = '';
+      await api.cloudSetup(url.trim() || null, invite.trim() || null);
+      invite = '';
       await load();
     } catch (e) { fail(e); } finally { busy = ''; }
   }
@@ -152,7 +151,7 @@
     <p class="muted small">Opening…</p>
   {:else if !ready}
     <!-- Set-up asks one question at a time (U1-21): what this is first, then only what is missing. -->
-    {@const steps = [!info.url && 'url', !info.enabled && 'phrase', info.invite_needed && 'invite'].filter(Boolean) as string[]}
+    {@const steps = [!info.url && 'url', info.invite_needed && 'invite'].filter(Boolean) as string[]}
     {@const cur = started ? steps[Math.min(stepNo, steps.length - 1)] : 'intro'}
     {@const last = stepNo >= steps.length - 1}
     <div class="stack">
@@ -166,11 +165,6 @@
           <input class="input" placeholder="https://" bind:value={url} disabled={busy !== ''} />
           <span class="muted small">The address of the web link service you use, from whoever runs it.</span>
         </label>
-      {:else if cur === 'phrase'}
-        <label class="field">Your recovery phrase, once
-          <textarea class="input" rows="3" placeholder="The 24 words from your recovery kit" bind:value={phrase} disabled={busy !== ''}></textarea>
-          <span class="muted small">It gives this library the key that encrypts what it stores online. It is checked here and not kept or sent anywhere.</span>
-        </label>
       {:else if cur === 'invite'}
         <label class="field">Invite code
           <input class="input mono" placeholder="XXXXXX-XXXXXX-XXXXXX-XXXXXX" autocapitalize="characters" autocomplete="off" spellcheck="false" bind:value={invite} disabled={busy !== ''} />
@@ -178,7 +172,7 @@
         </label>
       {/if}
       {#if cur !== 'intro'}
-        {@const filled = cur === 'url' ? !!url.trim() : cur === 'phrase' ? !!phrase.trim() : !!invite.trim()}
+        {@const filled = cur === 'url' ? !!url.trim() : !!invite.trim()}
         <Button kind="primary" block disabled={busy !== '' || !filled} onclick={() => (last ? setup() : stepNo++)}>{busy === 'setup' ? 'Setting up…' : last ? 'Set up web links' : 'Next'}</Button>
       {/if}
     </div>

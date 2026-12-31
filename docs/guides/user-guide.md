@@ -18,14 +18,11 @@ backed up when two or more devices hold it, or a keeper does.
 ## First run
 
 1. **Create a library** on your first device. It picks a sensible role
-   (phone = previews, computer = keeper); change it later in *Devices → Role*.
-2. **Save the recovery kit.** You get 24 words — the only way back if
-   *every* device is lost. Keep them somewhere safe and offline. Day to day,
-   you never need them: any surviving device can add a new one.
-3. **Add a second device.** On the first device, *Settings → Backup → Add a
+   (phone = previews, computer = keeper); change it later in *Devices → Role*. The root key is stored on the device — no phrase to write down.
+2. **Add a second device.** On the first device, *Settings → Backup → Add a
    device* and scan the code (or paste it). On the new device, check that
    both screens show **the same six digits** and tap *They match*.
-4. **Bring photos in.** On a phone, turn on camera backup — new photos sync
+3. **Bring photos in.** On a phone, turn on camera backup — new photos sync
    when on Wi-Fi and charging. On a computer, import a folder (or from
    Google Photos / iCloud via **＋ Import**). Your phone's gallery is read
    where it sits; Shoebox keeps no second copy.

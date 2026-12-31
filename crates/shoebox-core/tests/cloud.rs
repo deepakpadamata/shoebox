@@ -1,4 +1,4 @@
-//! W1-02: blob encryption for Shoebox Cloud, and the cloud secret that comes from the recovery kit.
+//! W1-02: blob encryption for Shoebox Cloud, and the cloud secret that comes from the root key.
 
 use shoebox_core::cloud::{
     decrypt_blob, decrypt_stream, encrypt_blob, encrypt_stream, BlobKey, CloudCryptoError,

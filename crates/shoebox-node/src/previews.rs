@@ -185,8 +185,7 @@ impl<L: LibraryStore> LibraryNode<L> {
             return Ok(false);
         }
         blobs.add_bytes(bytes, Protection::Library).await?;
-        self.publish_holdings(vec![(hash, BlobKind::Thumb)])
-            .await?;
+        self.publish_holdings(vec![(hash, BlobKind::Thumb)]).await?;
         Ok(true)
     }
 

@@ -250,7 +250,7 @@ Solo developer, strictly linear (decision #20). Issue IDs are in execution order
 |---|---|---|
 | M0 | **Foundations** | Pinned iroh versions; workspace + CI + license check; core model, merge rules, store traits, in-memory backend, conformance suite green. |
 | M1 | **Sync core** | Two desktops (via a dev CLI) import, sync metadata, and fetch blobs by role over LAN and relay; copy counts correct; benchmark decides the metadata backend. |
-| M2 | **Identity, pairing & keeper** | Signed device list with admin certs; recovery kit; SAS pairing; `shoebox-keeper` runs as a service, syncs every original, and reports status. |
+| M2 | **Identity, pairing & keeper** | Signed device list (AdminCert wire compat); root key stored per-device; SAS pairing; `shoebox-keeper` runs as a service, syncs every original, and reports status. |
 | M3 | **Desktop app** | Tauri desktop app covering every desktop-relevant MVP screen; signed installers for macOS, Windows and Linux. |
 | M4 | **Mobile apps** | iOS + Android: camera-roll backup, Phone role, best-effort background sync with honest states; TestFlight / Play internal builds. |
 | M5 | **Shared albums** | Create, invite, join, contribute, location prompt, member removal, keeper keep-originals; within limits of 50 members and 50k items. |

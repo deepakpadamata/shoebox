@@ -2,12 +2,11 @@
 
 /**
  * A new device joined the library. Shown until dismissed: if it was not this person,
- * their recovery phrase may be known to someone else.
+ * someone else may have joined.
  */
 export type SecurityAlert = { 
 /**
- * `device_added` (the device below joined) or `phrase_replaced` (the recovery
- * phrase was replaced on another device; no device named).
+ * `device_added` (the device below joined) or `root_rotated` (the root key was rotated on another device; no device named).
  */
 kind: string, device_id: string, device_name: string, at_ms: number, 
 /**

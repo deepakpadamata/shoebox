@@ -17,8 +17,7 @@ pub struct PhotoLibrary(pub PluginHandle<Wry>);
 pub fn init() -> TauriPlugin<Wry> {
     Builder::new("photo-library")
         .setup(|app, api| {
-            let handle =
-                api.register_android_plugin("dev.dpkp.shoebox", "PhotoLibraryPlugin")?;
+            let handle = api.register_android_plugin("dev.dpkp.shoebox", "PhotoLibraryPlugin")?;
             app.manage(PhotoLibrary(handle));
             Ok(())
         })

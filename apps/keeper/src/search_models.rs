@@ -4,7 +4,7 @@
 
 use crate::daemon::KeeperOptions;
 use shoebox_ml::files::{locate, search_dirs};
-use shoebox_ml::{ClipImage, ClipText, PpOcr, Reloading, AuraFace, YuNet};
+use shoebox_ml::{AuraFace, ClipImage, ClipText, PpOcr, Reloading, YuNet};
 use shoebox_node::{Always, FaceModels, IndexerConfig, LibraryNode};
 use shoebox_search::encoder::{ImageEncoder, TextEncoder};
 use shoebox_search::models::{ALL, CLIP_IMAGE, CLIP_MODEL, FACES_MODEL, FACE_DETECT, FACE_EMBED};
@@ -51,7 +51,10 @@ pub(crate) async fn start(ln: &LibraryNode<Library>, opts: &KeeperOptions) {
     };
     // Faces (S1-17), when both face models are installed.
     if let (Some(d), Some(e)) = (locate(&FACE_DETECT, &dirs), locate(&FACE_EMBED, &dirs)) {
-        match (Reloading::<YuNet>::yunet(d), Reloading::<AuraFace>::auraface(e)) {
+        match (
+            Reloading::<YuNet>::yunet(d),
+            Reloading::<AuraFace>::auraface(e),
+        ) {
             (Ok(detector), Ok(embedder)) => ln.set_faces(FaceModels {
                 detector: Arc::new(detector),
                 embedder: Arc::new(embedder),

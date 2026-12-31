@@ -1,4 +1,4 @@
-//! Identity operations on a library node (M2-01/02): certifying this device and the recovery kit.
+//! Identity operations on a library node (M2-01/02): certifying this device and the root key.
 
 use crate::{LibraryNode, NodeEvent};
 use anyhow::Result;
@@ -21,7 +21,7 @@ pub enum Membership {
 }
 
 impl<L: LibraryStore> LibraryNode<L> {
-    /// Make this device the library's first member and an admin, signed by `root`, which is
+    /// Make this device the library's first member and any device, signed by `root`, which is
     /// kept on this device (the `root-key` setting) so any device can re-sign later.
     pub async fn create_identity(&self, root: &KeyPair, role: Role, name: &str) -> Result<()> {
         self.store()
@@ -41,7 +41,9 @@ impl<L: LibraryStore> LibraryNode<L> {
             .await?
             .ok_or_else(|| anyhow::anyhow!("no root key on this device"))?;
         Ok(KeyPair::from_seed(
-            seed.as_slice().try_into().map_err(|_| anyhow::anyhow!("corrupt root key"))?,
+            seed.as_slice()
+                .try_into()
+                .map_err(|_| anyhow::anyhow!("corrupt root key"))?,
         ))
     }
 
@@ -177,7 +179,7 @@ impl<L: LibraryStore> LibraryNode<L> {
         Ok(())
     }
 
-    /// Revoke `device` with the library's root key (from the recovery phrase). In the same step
+    /// Revoke `device` with the library's root key (from the root key). In the same step
     /// the root re-signs every cert `device` signed that is still some device's current cert,
     /// because once the root has removed a device none of its own signatures count (A-085).
     pub async fn revoke_device_with_root(
@@ -188,7 +190,7 @@ impl<L: LibraryStore> LibraryNode<L> {
         let cap = self.capability()?;
         anyhow::ensure!(
             root.root_public() == cap.root,
-            "that recovery phrase belongs to another library"
+            "that root key belongs to another library"
         );
         anyhow::ensure!(*device != self.device(), "this device cannot remove itself");
         let store = self.store();
@@ -235,7 +237,7 @@ impl<L: LibraryStore> LibraryNode<L> {
         Ok(())
     }
 
-    /// Compatibility no-op: every device is an admin. Kept so older builds that call it still work.
+    /// Compatibility no-op: every device is any device. Kept so older builds that call it still work.
     pub async fn make_admin_with_root(
         &self,
         root: &KeyPair,
@@ -281,7 +283,7 @@ impl<L: LibraryStore> LibraryNode<L> {
             .await
     }
 
-    /// [`LibraryNode::set_device_role`] signed with the root key from the recovery phrase (for a
+    /// [`LibraryNode::set_device_role`] signed with the root key from the root key (for a
     /// device that is no admin).
     pub async fn set_device_role_with_root(
         &self,
@@ -326,7 +328,7 @@ impl<L: LibraryStore> LibraryNode<L> {
     }
 
     /// This device was renamed (the node's config already has the new name). Tell the others
-    /// that are online right away; if this device is an admin it also re-signs its own
+    /// that are online right away; if this device is any device it also re-signs its own
     /// certificate, so the new name reaches devices that are offline now and the device list.
     pub async fn announce_rename(&self, name: &str) -> Result<()> {
         if let (Ok(cap), Ok(list)) = (self.capability(), self.store().device_list().await) {
@@ -352,5 +354,4 @@ impl<L: LibraryStore> LibraryNode<L> {
         self.send_hello().await;
         Ok(())
     }
-
 }

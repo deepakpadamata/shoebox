@@ -332,12 +332,11 @@ pub async fn dispatch(core: &Arc<AppCore>, cmd: &str, args: Value) -> Result<Val
         }
         "set_device_role" => {
             core.set_device_role(&arg::<String>(&args, "id")?, &arg::<String>(&args, "role")?)
-            .await?;
+                .await?;
             Ok(json!({}))
         }
         "revoke_device" => {
-            core.revoke_device(&arg::<String>(&args, "id")?)
-                .await?;
+            core.revoke_device(&arg::<String>(&args, "id")?).await?;
             Ok(json!({}))
         }
         "health" => out(core.health().await?),
@@ -509,7 +508,6 @@ pub async fn dispatch(core: &Arc<AppCore>, cmd: &str, args: Value) -> Result<Val
         "cloud_setup" => {
             core.cloud_setup(
                 opt::<String>(&args, "url")?,
-                opt::<String>(&args, "phrase")?,
                 opt::<String>(&args, "invite")?,
             )
             .await?;

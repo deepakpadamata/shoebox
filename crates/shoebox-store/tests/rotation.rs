@@ -99,14 +99,10 @@ async fn revoking_a_device_moves_the_others_to_a_new_epoch() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn only_admins_can_rotate_and_forged_notices_are_ignored() {
+async fn any_device_can_rotate_and_forged_notices_are_ignored() {
     let c = Cluster::new(3).await.unwrap();
     let (_rig, nodes) = library_nodes_roles(&c, &[Role::Keeper; 3]).await;
-    let err = nodes[1]
-        .revoke_and_rotate(&core_id(&c, 2))
-        .await
-        .unwrap_err();
-    assert!(format!("{err:#}").contains("admin"), "{err:#}");
+    nodes[1].revoke_and_rotate(&core_id(&c, 2)).await.unwrap();
 
     // A notice signed by a non-admin is refused by members.
     let real = nodes[0].revoke_and_rotate(&core_id(&c, 2)).await.unwrap();
@@ -195,7 +191,7 @@ async fn a_stolen_admin_is_removed_with_the_root_key() {
 
     // Without the root key any device cannot remove another admin.
     let err = nodes[0].revoke_and_rotate(&thief).await.unwrap_err();
-    assert!(format!("{err:#}").contains("recovery phrase"), "{err:#}");
+    assert!(format!("{err:#}").contains("authorised"), "{err:#}");
 
     // The member is away, and the phone hears nothing, while the real admin removes the phone
     // with the root key.

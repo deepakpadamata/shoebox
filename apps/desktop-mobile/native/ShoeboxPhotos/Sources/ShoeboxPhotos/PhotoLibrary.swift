@@ -66,7 +66,7 @@ public enum PhotoLibrary {
                 if mode == "ids" { ids.add(a.localIdentifier) }
             }
             if mode == "ids" {
-                return ScanReply(assets: [], removed: [], token: "", counts: nil, ids: ids as [String], full: false)
+                return ScanReply(assets: [], removed: [], token: "", counts: nil, ids: ids as? [String], full: false)
             }
             return ScanReply(assets: [], removed: [], token: "", counts: CountsReply(photos: photos, videos: videos), ids: nil, full: false)
         }

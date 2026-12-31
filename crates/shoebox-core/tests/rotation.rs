@@ -93,9 +93,8 @@ fn tampered_forged_and_misdirected_notices_fail() {
         n.verify(&root.root_public(), IDENTITY),
         Err(IdentityError::BadSignature)
     );
-    // The revocation inside was not issued by any device.
-    let n = notice(&root, &admin, false);
-    assert!(n.verify(&root.root_public(), IDENTITY).is_err());
+    // The revocation inside was issued by any device (any device may sign).
+    assert!(notice(&root, &admin, false).verify(&root.root_public(), IDENTITY).is_ok());
     // Another library's root, or another identity.
     assert!(notice(&root, &admin, true)
         .verify(&key(5).root_public(), IDENTITY)

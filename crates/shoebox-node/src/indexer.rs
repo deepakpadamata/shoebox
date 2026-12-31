@@ -333,7 +333,7 @@ impl<L: LibraryStore> LibraryNode<L> {
                 .flat_map(|(_, f)| f.first())
                 .map(|f| f.embedding.v.len() as u16)
                 .next()
-                .unwrap_or(128);
+                .unwrap_or(512);
             let rows = Rows::Faces(found.into_iter().map(|(_, f)| f).collect());
             let shard = Shard::build(model, dims, vec![], rows, ids)?;
             self.publish_shard(&shard).await?;
@@ -513,7 +513,7 @@ impl<L: LibraryStore> LibraryNode<L> {
                 continue;
             };
             let Rows::Text(rows) = &s.rows else { continue };
-            if s.dims == OCR_MARK {
+            if s.dims == OCR_MARK && r.model == OCR_ENGINE {
                 read.extend(s.ids.iter().copied());
             } else if s.dims == LABELS_VERSION {
                 for (id, row) in s.ids.iter().zip(rows) {

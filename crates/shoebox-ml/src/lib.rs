@@ -10,6 +10,6 @@ pub mod ocr;
 pub mod reloading;
 
 pub use clip::{ClipImage, ClipText};
-pub use faces::{SFace, YuNet};
+pub use faces::{AuraFace, YuNet};
 pub use ocr::PpOcr;
 pub use reloading::Reloading;

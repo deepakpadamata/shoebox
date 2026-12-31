@@ -16,7 +16,7 @@ use shoebox_core::hlc::Hlc;
 use shoebox_core::ids::{Blake3Hash, EndpointId, Timestamp};
 use shoebox_core::merge::Lww;
 use shoebox_core::model::{BlobRef, ExifSummary, Gps, ModelId, PhotoRecord};
-use shoebox_ml::{ClipImage, ClipText, SFace, YuNet};
+use shoebox_ml::{ClipImage, ClipText, AuraFace, YuNet};
 use shoebox_search::calendar::{Date, Zone};
 use shoebox_search::clip_tokenizer::ClipTokenizer;
 use shoebox_search::encoder::{normalize, ImageEncoder, Rgb, TextEncoder};
@@ -306,7 +306,7 @@ fn main() -> Result<()> {
 
     let before = rss_mb();
     let detector = YuNet::load(&models.join("face-detect-yunet.onnx"))?;
-    let embedder = SFace::load(&models.join("face-embed-sface.onnx"))?;
+    let embedder = AuraFace::load(&models.join("face-embed-sface.onnx"))?;
     let images: Vec<Rgb> = photos.iter().map(|p| rgb(p.to_rgb8())).collect();
     let _ = detector.detect(&images[0])?;
     let (mut detect, mut embed, mut faces) = (Duration::ZERO, Duration::ZERO, 0);

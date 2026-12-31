@@ -1,8 +1,8 @@
-//! Faces (S1-17) with OpenCV's model zoo: YuNet finds faces and five landmarks (MIT), SFace
-//! describes an aligned face in 128 dimensions (Apache-2.0). Both run with tract.
+//! Faces (S1-17) with OpenCV's model zoo: YuNet finds faces and five landmarks (MIT), AuraFace
+//! describes an aligned face in 512 dimensions (Apache-2.0). Both run with tract.
 //!
 //! Inputs as OpenCV prepares them: YuNet takes BGR, 0–255, the image letterboxed into 640 × 640;
-//! SFace takes the face aligned to its 112 × 112 template, RGB, 0–255.
+//! AuraFace takes the face aligned to its 112 × 112 template, RGB, 0–255.
 
 use anyhow::{Context, Result};
 use shoebox_search::encoder::{normalize, EncodeError, Rgb};
@@ -13,7 +13,7 @@ use std::path::Path;
 use tract_onnx::prelude::*;
 
 const SIDE: u32 = 640;
-pub const FACE_DIMS: usize = 128;
+pub const FACE_DIMS: usize = 512;
 
 type Plan = Arc<TypedRunnableModel>;
 
@@ -116,11 +116,11 @@ impl FaceDetector for YuNet {
     }
 }
 
-pub struct SFace {
+pub struct AuraFace {
     plan: Plan,
 }
 
-impl SFace {
+impl AuraFace {
     pub fn load(path: &Path) -> Result<Self> {
         let bytes = std::fs::read(path).with_context(|| path.display().to_string())?;
         Self::from_bytes(&bytes)
@@ -133,7 +133,7 @@ impl SFace {
     }
 }
 
-impl FaceEmbedder for SFace {
+impl FaceEmbedder for AuraFace {
     fn dims(&self) -> usize {
         FACE_DIMS
     }

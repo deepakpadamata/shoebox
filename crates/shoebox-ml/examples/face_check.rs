@@ -1,13 +1,13 @@
 //! Compare faces found and described here with OpenCV's (a JSON of reference results).
 //! `cargo run --release -p shoebox-ml --example face_check -- <yunet> <sface> <reference.json>`
 
-use shoebox_ml::{SFace, YuNet};
+use shoebox_ml::{AuraFace, YuNet};
 use shoebox_search::encoder::Rgb;
 use shoebox_search::faces::{FaceDetector, FaceEmbedder};
 
 fn main() -> anyhow::Result<()> {
     let a: Vec<String> = std::env::args().skip(1).collect();
-    let (det, rec) = (YuNet::load(a[0].as_ref())?, SFace::load(a[1].as_ref())?);
+    let (det, rec) = (YuNet::load(a[0].as_ref())?, AuraFace::load(a[1].as_ref())?);
     let reference: serde_json::Value = serde_json::from_slice(&std::fs::read(&a[2])?)?;
     for (path, faces) in reference.as_object().unwrap() {
         let img = image::open(path)?.to_rgb8();

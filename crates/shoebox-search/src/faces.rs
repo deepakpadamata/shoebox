@@ -17,9 +17,9 @@ use serde::{Deserialize, Serialize};
 pub const MIN_FACE_PX: f32 = 40.0;
 /// Detections below this score are skipped.
 pub const MIN_SCORE: f32 = 0.8;
-/// Two faces whose embeddings are at least this similar are the same person (SFace's
+/// Two faces whose embeddings are at least this similar are the same person (AuraFace's
 /// published cosine threshold).
-pub const SAME_PERSON: f32 = 0.363;
+pub const SAME_PERSON: f32 = 0.4;
 
 /// A face found in an image, in pixels of that image.
 #[derive(Clone, Debug, PartialEq)]

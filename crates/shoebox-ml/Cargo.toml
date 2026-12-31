@@ -13,6 +13,7 @@ shoebox-media.workspace = true
 shoebox-search.workspace = true
 # 0.23.0-0.23.4 had an advisory on the ONNX loader (docs/notes/search-models.md).
 tract-onnx = "=0.23.9"
+tokenizers = "0.22"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 blake3.workspace = true
 anyhow.workspace = true

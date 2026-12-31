@@ -4,15 +4,15 @@
 
 use anyhow::{Context, Result};
 use shoebox_core::model::ModelId;
-use shoebox_search::clip_tokenizer::{ClipTokenizer, CONTEXT};
+use shoebox_search::models::CLIP_TOKENIZER;
 use shoebox_search::encoder::{normalize, EncodeError, ImageEncoder, Rgb, TextEncoder};
 use std::path::Path;
 use tract_onnx::prelude::*;
 
-pub const DIMS: usize = 512;
-pub const SIZE: u32 = 224;
-const MEAN: [f32; 3] = [0.481_454_66, 0.457_827_5, 0.408_210_73];
-const STD: [f32; 3] = [0.268_629_5, 0.261_302_6, 0.275_777_1];
+pub const DIMS: usize = 768;
+pub const SIZE: u32 = 256;
+const MEAN: [f32; 3] = [0.5, 0.5, 0.5];
+const STD: [f32; 3] = [0.5, 0.5, 0.5];
 
 type Plan = Arc<TypedRunnableModel>;
 
@@ -23,7 +23,7 @@ fn load(path: &Path, input: InferenceFact) -> Result<Plan> {
 
 fn load_bytes(bytes: &[u8], input: InferenceFact) -> Result<Plan> {
     let model = tract_onnx::onnx()
-        .model_for_read(&mut std::io::Cursor::new(bytes))?
+        .with_ignore_value_info(true).model_for_read(&mut std::io::Cursor::new(bytes))?
         .with_input_fact(0, input)?;
     let model = if std::env::var_os("SHOEBOX_ML_DECLUTTER_ONLY").is_some() {
         model.into_typed()?.into_decluttered()?
@@ -38,7 +38,7 @@ fn err(e: impl std::fmt::Display) -> EncodeError {
 }
 
 fn output(outputs: TVec<TValue>) -> Result<Vec<f32>, EncodeError> {
-    let v = outputs[0].to_plain_array_view::<f32>().map_err(err)?;
+    let v = outputs[1].to_plain_array_view::<f32>().map_err(err)?;
     let mut v: Vec<f32> = v.iter().copied().collect();
     normalize(&mut v);
     Ok(v)
@@ -46,7 +46,7 @@ fn output(outputs: TVec<TValue>) -> Result<Vec<f32>, EncodeError> {
 
 pub struct ClipText {
     plan: Plan,
-    tokenizer: ClipTokenizer,
+    tokenizer: tokenizers::Tokenizer,
     model: ModelId,
 }
 
@@ -57,11 +57,15 @@ impl ClipText {
         use shoebox_search::models::{CLIP_MODEL, CLIP_TEXT};
         let path = crate::files::locate(&CLIP_TEXT, dirs)
             .with_context(|| format!("{} is not installed", CLIP_TEXT.name))?;
-        Self::load(&path, ClipTokenizer::bundled(), CLIP_MODEL)
+        let tok_path = crate::files::locate(&CLIP_TOKENIZER, dirs)
+            .with_context(|| format!("{} is not installed", CLIP_TOKENIZER.name))?;
+        let tokenizer = tokenizers::Tokenizer::from_file(&tok_path)
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        Self::load(&path, tokenizer, CLIP_MODEL)
     }
 
-    pub fn load(path: &Path, tokenizer: ClipTokenizer, model: ModelId) -> Result<Self> {
-        let plan = load(path, i32::fact([1, CONTEXT]).into())?;
+    pub fn load(path: &Path, tokenizer: tokenizers::Tokenizer, model: ModelId) -> Result<Self> {
+        let plan = load(path, i64::fact([1, 64]).into())?;
         Ok(Self {
             plan,
             tokenizer,
@@ -78,9 +82,10 @@ impl TextEncoder for ClipText {
         DIMS
     }
     fn encode_text(&self, text: &str) -> Result<Vec<f32>, EncodeError> {
-        let ids = self.tokenizer.context(text);
-        let input =
-            tract_ndarray::Array2::from_shape_vec((1, CONTEXT), ids.to_vec()).map_err(err)?;
+        let mut ids: Vec<i64> = self.tokenizer.encode(text, true).map_err(|e| err(e.to_string()))?.get_ids().iter().map(|i| *i as i64).collect();
+        ids.truncate(64);
+        ids.resize(64, 0);
+        let input = tract_ndarray::Array2::from_shape_vec((1, 64), ids).map_err(err)?;
         output(
             self.plan
                 .run(tvec!(Tensor::from(input).into()))

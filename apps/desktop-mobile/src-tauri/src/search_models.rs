@@ -6,7 +6,7 @@ use crate::core::AppCore;
 use anyhow::Result;
 use shoebox_core::store::LibraryStore;
 use shoebox_ml::files::{locate, search_dirs};
-use shoebox_ml::{ClipImage, ClipText, PpOcr, Reloading, SFace, YuNet};
+use shoebox_ml::{ClipImage, ClipText, PpOcr, Reloading, AuraFace, YuNet};
 use shoebox_node::{FaceModels, IndexGate, IndexerConfig, LibraryNode, ModelSources};
 use shoebox_search::encoder::{ImageEncoder, TextEncoder};
 use shoebox_search::models::{
@@ -189,7 +189,7 @@ impl AppCore {
             Err(e) => return tracing::warn!("could not load the image model: {e}"),
         };
         if let (Some(d), Some(e)) = (locate(&FACE_DETECT, &dirs), locate(&FACE_EMBED, &dirs)) {
-            match (Reloading::<YuNet>::yunet(d), Reloading::<SFace>::sface(e)) {
+            match (Reloading::<YuNet>::yunet(d), Reloading::<AuraFace>::auraface(e)) {
                 (Ok(detector), Ok(embedder)) => ln.set_faces(FaceModels {
                     detector: Arc::new(detector),
                     embedder: Arc::new(embedder),
@@ -292,7 +292,7 @@ impl AppCore {
         };
         if let Some((d, e)) = faces {
             let loaded = tokio::task::spawn_blocking(move || {
-                Ok::<_, anyhow::Error>((YuNet::from_bytes(&d)?, SFace::from_bytes(&e)?))
+                Ok::<_, anyhow::Error>((YuNet::from_bytes(&d)?, AuraFace::from_bytes(&e)?))
             })
             .await?;
             if let Ok((detector, embedder)) = loaded {

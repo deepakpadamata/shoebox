@@ -14,91 +14,71 @@ pub struct ModelFile {
 }
 
 pub const CLIP_TEXT: ModelFile = ModelFile {
-    name: "clip-text-int8.onnx",
-    blake3: [
-        25, 240, 33, 192, 109, 69, 86, 146, 160, 225, 63, 232, 10, 188, 187, 64, 254, 32, 200, 134,
-        70, 106, 180, 141, 38, 218, 42, 242, 105, 54, 17, 153,
-    ],
-    size: 64701540,
-    url:
-        "https://github.com/deepakpadamata/shoebox/releases/download/models-v1/clip-text-int8.onnx",
+    name: "siglip2-text-static.onnx",
+    blake3: [5, 74, 239, 194, 223, 75, 130, 96, 87, 133, 61, 204, 151, 174, 170, 7, 83, 187, 38, 61, 254, 72, 52, 212, 217, 223, 13, 113, 118, 87, 165, 3],
+    size: 284984187,
+    url: "https://github.com/deepakpadamata/shoebox/releases/download/models-v2/siglip2-text-static.onnx",
 };
 
 pub const CLIP_IMAGE: ModelFile = ModelFile {
-    name: "clip-image-int8.onnx",
-    blake3: [
-        134, 133, 106, 3, 25, 167, 47, 103, 227, 50, 142, 189, 112, 47, 221, 49, 104, 236, 174,
-        232, 109, 96, 163, 213, 104, 146, 113, 105, 183, 163, 83, 184,
-    ],
-    size: 95974700,
-    url:
-        "https://github.com/deepakpadamata/shoebox/releases/download/models-v1/clip-image-int8.onnx",
+    name: "siglip2-vision-static.onnx",
+    blake3: [164, 12, 138, 38, 25, 19, 42, 154, 226, 205, 203, 137, 193, 121, 188, 255, 90, 45, 99, 142, 78, 248, 78, 33, 202, 79, 79, 37, 30, 236, 149, 146],
+    size: 96327179,
+    url: "https://github.com/deepakpadamata/shoebox/releases/download/models-v2/siglip2-vision-static.onnx",
+};
+
+pub const CLIP_TOKENIZER: ModelFile = ModelFile {
+    name: "siglip2-tokenizer.json",
+    blake3: [138, 49, 204, 143, 7, 185, 192, 115, 174, 16, 77, 140, 121, 48, 47, 94, 50, 92, 212, 231, 61, 248, 28, 222, 47, 126, 7, 208, 91, 241, 189, 171],
+    size: 34363039,
+    url: "https://github.com/deepakpadamata/shoebox/releases/download/models-v2/siglip2-tokenizer.json",
 };
 
 pub const FACE_DETECT: ModelFile = ModelFile {
     name: "face-detect-yunet.onnx",
     blake3: [61, 89, 56, 196, 205, 90, 2, 220, 65, 111, 28, 209, 247, 252, 31, 102, 42, 34, 173, 195, 112, 71, 113, 18, 200, 113, 149, 69, 135, 230, 52, 49],
     size: 232589,
-    url: "https://github.com/deepakpadamata/shoebox/releases/download/models-v1/face-detect-yunet.onnx",
+    url: "https://github.com/deepakpadamata/shoebox/releases/download/models-v2/face-detect-yunet.onnx",
 };
 
 pub const FACE_EMBED: ModelFile = ModelFile {
-    name: "face-embed-sface.onnx",
-    blake3: [88, 77, 15, 87, 146, 233, 231, 118, 171, 94, 91, 243, 245, 89, 242, 49, 15, 248, 253, 211, 179, 159, 148, 221, 54, 71, 81, 4, 101, 146, 181, 18],
-    size: 38696353,
-    url: "https://github.com/deepakpadamata/shoebox/releases/download/models-v1/face-embed-sface.onnx",
+    name: "face-embed-auraface.onnx",
+    blake3: [110, 14, 20, 158, 237, 88, 9, 144, 121, 105, 67, 88, 167, 47, 154, 229, 107, 30, 125, 200, 100, 25, 140, 58, 179, 79, 226, 253, 165, 12, 252, 183],
+    size: 260694151,
+    url: "https://github.com/deepakpadamata/shoebox/releases/download/models-v2/face-embed-auraface.onnx",
 };
 
 pub const OCR_DET: ModelFile = ModelFile {
-    name: "ocr-det-ppocrv5-mobile.onnx",
-    blake3: [4, 105, 82, 251, 2, 240, 182, 200, 130, 90, 135, 226, 211, 91, 90, 45, 56, 150, 95, 46, 202, 163, 100, 20, 141, 62, 88, 236, 222, 50, 204, 63],
-    size: 4826518,
-    url: "https://github.com/deepakpadamata/shoebox/releases/download/models-v1/ocr-det-ppocrv5-mobile.onnx",
+    name: "ocr-det-ppocrv6-small.onnx",
+    blake3: [15, 124, 148, 8, 12, 175, 69, 26, 64, 42, 95, 68, 204, 166, 221, 221, 231, 239, 12, 68, 87, 76, 18, 37, 61, 100, 209, 204, 217, 209, 219, 132],
+    size: 9880512,
+    url: "https://github.com/deepakpadamata/shoebox/releases/download/models-v2/ocr-det-ppocrv6-small.onnx",
 };
 
 pub const OCR_REC: ModelFile = ModelFile {
-    name: "ocr-rec-ppocrv5-latin.onnx",
-    blake3: [128, 203, 215, 126, 133, 99, 11, 63, 224, 41, 174, 247, 216, 44, 254, 80, 187, 205, 227, 148, 64, 177, 83, 222, 251, 191, 224, 60, 67, 244, 230, 210],
-    size: 8042023,
-    url: "https://github.com/deepakpadamata/shoebox/releases/download/models-v1/ocr-rec-ppocrv5-latin.onnx",
+    name: "ocr-rec-ppocrv6-small.onnx",
+    blake3: [20, 224, 227, 3, 84, 16, 95, 47, 79, 1, 68, 120, 214, 68, 150, 4, 204, 77, 137, 93, 172, 70, 26, 19, 129, 250, 203, 145, 73, 202, 134, 32],
+    size: 21159378,
+    url: "https://github.com/deepakpadamata/shoebox/releases/download/models-v2/ocr-rec-ppocrv6-small.onnx",
 };
 
 pub const OCR_DICT: ModelFile = ModelFile {
-    name: "ocr-dict-ppocrv5-latin.txt",
-    blake3: [193, 200, 188, 29, 115, 66, 96, 28, 248, 196, 216, 187, 196, 75, 174, 93, 254, 215, 80, 168, 95, 242, 90, 157, 234, 147, 84, 73, 2, 214, 38, 106],
-    size: 2616,
-    url: "https://github.com/deepakpadamata/shoebox/releases/download/models-v1/ocr-dict-ppocrv5-latin.txt",
+    name: "ocr-dict-ppocrv6.txt",
+    blake3: [112, 7, 240, 3, 174, 84, 27, 95, 79, 139, 1, 139, 191, 46, 68, 155, 33, 8, 16, 54, 200, 57, 253, 151, 124, 139, 232, 221, 92, 67, 130, 92],
+    size: 74947,
+    url: "https://github.com/deepakpadamata/shoebox/releases/download/models-v2/ocr-dict-ppocrv6.txt",
 };
 
-/// Every file, for keeping and sharing them.
-pub const ALL: &[ModelFile] = &[
-    CLIP_TEXT,
-    CLIP_IMAGE,
-    FACE_DETECT,
-    FACE_EMBED,
-    OCR_DET,
-    OCR_REC,
-    OCR_DICT,
-];
+pub const ALL: &[ModelFile] = &[CLIP_TEXT, CLIP_IMAGE, CLIP_TOKENIZER, FACE_DETECT, FACE_EMBED, OCR_DET, OCR_REC, OCR_DICT];
 
-/// How the image–text model's inputs are prepared (part of its id).
-pub const CLIP_PREPROCESS: &str = "openclip-vit-b-32-laion2b_s34b_b79k; image: 256 px square thumbnail, shortest side to 224 (bicubic), centre crop, mean 0.48145466,0.4578275,0.40821073, std 0.26862954,0.26130258,0.27577711; text: CLIP BPE 49408, 77 tokens; weight-only int8; L2-normalised 512-d";
+pub const CLIP_PREPROCESS: &str = "siglip2-base-patch32-256 static W8A8; image: 256 px square (bicubic), mean 0.5, std 0.5; text: SigLIP2 SentencePiece, 64 tokens; L2-normalised 768-d";
 
-/// The image–text model: BLAKE3 over its files' hashes, then [`CLIP_PREPROCESS`].
-pub const CLIP_MODEL: ModelId = ModelId([
-    61, 203, 203, 130, 43, 97, 199, 136, 8, 184, 190, 209, 240, 252, 79, 105, 43, 131, 171, 95, 59,
-    37, 245, 127, 53, 130, 49, 147, 180, 115, 109, 109,
-]);
+pub const CLIP_MODEL: ModelId = ModelId([3, 99, 177, 15, 227, 127, 71, 53, 218, 129, 118, 96, 166, 161, 76, 235, 12, 138, 173, 143, 24, 175, 119, 90, 132, 36, 141, 244, 28, 243, 159, 191]);
 
-pub const CLIP_DIMS: usize = 512;
+pub const CLIP_DIMS: usize = 768;
 
-/// How faces are found and described (part of their id).
-pub const FACES_PREPROCESS: &str = "yunet-2023mar on the upright preview or original (EXIF orientation applied, at most 2048 px) letterboxed into 640 (BGR, 0-255), score >= 0.8, NMS 0.3, faces >= 40 px; sface-2021dec on the face aligned to the ArcFace 112 template (RGB, 0-255); L2-normalised 128-d";
+pub const FACES_PREPROCESS: &str = "yunet-2023mar on the upright preview or original (EXIF orientation applied, at most 2048 px) letterboxed into 640 (BGR, 0-255), score >= 0.8, NMS 0.3, faces >= 40 px; auraface-v1-glent100 on the face aligned to the ArcFace 112 template (RGB, 0-255); L2-normalised 512-d";
 
-/// The face models: BLAKE3 over their files' hashes, then [`FACES_PREPROCESS`].
-pub const FACES_MODEL: ModelId = ModelId([
-    15, 85, 161, 227, 31, 246, 190, 235, 195, 99, 20, 152, 204, 103, 91, 40, 24, 253, 170, 179,
-    167, 116, 143, 231, 28, 221, 232, 206, 53, 194, 187, 226,
-]);
+pub const FACES_MODEL: ModelId = ModelId([26, 34, 240, 5, 161, 244, 173, 231, 191, 28, 250, 141, 41, 71, 34, 229, 247, 198, 90, 158, 26, 123, 0, 238, 255, 47, 22, 22, 168, 9, 43, 228]);
 
-pub const FACE_DIMS: usize = 128;
+pub const FACE_DIMS: usize = 512;

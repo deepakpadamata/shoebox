@@ -15,7 +15,7 @@ pub const OCR_MARK: u16 = u16::MAX;
 
 /// Announced in an indexer status's models by a device that can read text, so the reading is
 /// shared among those devices only.
-pub const OCR_ENGINE: ModelId = ModelId(*b"shoebox-ocr-any-engine-v1.......");
+pub const OCR_ENGINE: ModelId = ModelId(*b"shoebox-ocr-any-engine-v2.......");
 
 /// Reads the text in a photo.
 pub trait Ocr: Send + Sync {

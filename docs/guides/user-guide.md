@@ -1,8 +1,7 @@
 # Shoebox user guide
 
 *5-minute read. We are open source — feel free to point an AI agent at the
-codebase ([github.com/deepakpadamata/shoebox](https://github.com/deepakpadamata/shoebox))
-and ask any questions.*
+[codebase](https://github.com/deepakpadamata/shoebox) and ask any questions.*
 
 Shoebox keeps your photos on *your* devices and syncs them directly between
 them. No account, no server.

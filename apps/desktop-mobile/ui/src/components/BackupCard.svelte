@@ -49,6 +49,7 @@
   let everything = $state(false);
 
   async function openFolders() {
+    busy = true;
     try {
       const list = await api.backupFolders();
       chosen = new Set(list.filter((f) => f.included).map((f) => f.path));
@@ -56,6 +57,8 @@
       folders = list;
     } catch (e) {
       fail(e);
+    } finally {
+      busy = false;
     }
   }
 

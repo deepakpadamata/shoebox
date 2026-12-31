@@ -70,7 +70,12 @@ class PhotoLibraryPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
-    fun scan(invoke: Invoke) = guarded(invoke, "could not read the camera roll") { json(backend.scanJson(invoke.getArgs().getString("token"))) }
+    fun scan(invoke: Invoke) {
+        // Full MediaStore scan (a canRead() per row): off the main thread, like `picked`.
+        Thread {
+            guarded(invoke, "could not read the camera roll") { json(backend.scanJson(invoke.getArgs().getString("token"))) }
+        }.start()
+    }
 
     @Command
     fun pickMedia(invoke: Invoke) {

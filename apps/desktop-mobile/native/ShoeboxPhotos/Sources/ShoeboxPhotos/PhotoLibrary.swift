@@ -66,9 +66,9 @@ public enum PhotoLibrary {
                 if mode == "ids" { ids.add(a.localIdentifier) }
             }
             if mode == "ids" {
-                return ScanReply(assets: [], removed: [], token: "", full: false, counts: nil, ids: ids as [String])
+                return ScanReply(assets: [], removed: [], token: "", counts: nil, ids: ids as [String], full: false)
             }
-            return ScanReply(assets: [], removed: [], token: "", full: false, counts: CountsReply(photos: photos, videos: videos), ids: nil)
+            return ScanReply(assets: [], removed: [], token: "", counts: CountsReply(photos: photos, videos: videos), ids: nil, full: false)
         }
         let lib = PHPhotoLibrary.shared()
         // With only some photos shared the set is small, and what the person adds to it is not a
@@ -85,7 +85,7 @@ public enum PhotoLibrary {
         PHAsset.fetchAssets(with: options()).enumerateObjects { a, _, _ in
             if let r = reply(a) { assets.append(r) }
         }
-        return ScanReply(assets: assets, removed: [], token: next, full: true, counts: nil, ids: nil)
+        return ScanReply(assets: assets, removed: [], token: next, counts: nil, ids: nil, full: true)
     }
 
     static func changes(_ lib: PHPhotoLibrary, since: PHPersistentChangeToken) throws -> ScanReply {
@@ -105,7 +105,7 @@ public enum PhotoLibrary {
                 if let r = reply(a) { assets.append(r) }
             }
         }
-        return ScanReply(assets: assets, removed: set.deleted, token: try archive(last), full: false, counts: nil, ids: nil)
+        return ScanReply(assets: assets, removed: set.deleted, token: try archive(last), counts: nil, ids: nil, full: false)
     }
 
     static func archive(_ t: PHPersistentChangeToken) throws -> String {

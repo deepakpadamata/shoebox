@@ -21,7 +21,9 @@
   let preview = $state<BackupPreview | null>(null);
 
   async function toggle(on: boolean) {
-    if (!on || !photosApp) return apply({ enabled: on });
+    // Turning it on must not import anything yet: choose folders first.
+    if (on && !photosApp) return openFolders();
+    if (!on) return apply({ enabled: on });
     busy = true;
     try {
       preview = await api.backupPreview();

@@ -1,4 +1,4 @@
-package org.shoebox.desktop
+package dev.dpkp.shoebox
 
 import android.app.NotificationChannel
 import android.app.NotificationManager

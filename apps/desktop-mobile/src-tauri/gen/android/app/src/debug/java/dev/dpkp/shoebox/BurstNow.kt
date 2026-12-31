@@ -1,4 +1,4 @@
-package org.shoebox.desktop
+package dev.dpkp.shoebox
 
 import android.content.BroadcastReceiver
 import android.content.Context

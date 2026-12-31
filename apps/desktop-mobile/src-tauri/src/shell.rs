@@ -145,7 +145,7 @@ fn android_secret_store(
 fn desktop_secret_store(data_dir: &std::path::Path) -> Arc<dyn SecretStore> {
     #[cfg(all(feature = "keyring", desktop))]
     {
-        let store = crate::keystore::KeyringStore::new("org.shoebox.desktop");
+        let store = crate::keystore::KeyringStore::new("dev.dpkp.shoebox");
         if store.available() {
             let store: Arc<dyn SecretStore> = Arc::new(store);
             if let Err(e) = migrate_file_key(&data_dir.join("node"), store.as_ref(), "endpoint-key")

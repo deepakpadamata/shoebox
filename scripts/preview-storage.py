@@ -27,7 +27,7 @@ import sys
 
 MAX_RENDITION = 4 << 20
 KINDS = ["avif preview", "jpeg preview", "jpeg thumb", "original"]
-DEFAULT = "~/Library/Application Support/org.shoebox.desktop"
+DEFAULT = "~/Library/Application Support/dev.dpkp.shoebox"
 
 
 def jpeg_edge_and_exif(f):

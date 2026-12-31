@@ -10,19 +10,19 @@ filter or universal link.
   `shoebox.dev` (TLD `.dev`). A dev host under the domain we own is
   `dev.shoebox.dpkp.dev` or `shoebox-dev.dpkp.dev`.
 - **Alignment is nice, not required.** The app identifier is already
-  `org.shoebox.desktop` (Android `applicationId`, iOS bundle ID, Tauri
+  `dev.dpkp.shoebox` (Android `applicationId`, iOS bundle ID, Tauri
   identifier). Universal/App Links verify against the *identifier + signing
   cert*, not against the domain string. Renaming to `dev.dpkp.shoebox`
   (reversed-domain form) would mean a new app identity: new data dir,
-  reinstall on every device. Keep `org.shoebox.desktop`; only the
+  reinstall on every device. Keep `dev.dpkp.shoebox`; only the
   `.well-known` files need to name it.
 
 ## Registration (per platform)
 
 | Platform | Register |
 |---|---|
-| Android | `intent-filter` (`autoVerify`) for `https://shoebox.dpkp.dev/*` and `shoebox://` in the manifest; `/.well-known/assetlinks.json` on the site naming `org.shoebox.desktop` + the release cert SHA-256 fingerprints. |
-| iOS | `apple-app-site-association` (no extension) at `/.well-known/` naming team `J6RDFYB5LY` + `org.shoebox.desktop`; Associated Domains entitlement. |
+| Android | `intent-filter` (`autoVerify`) for `https://shoebox.dpkp.dev/*` and `shoebox://` in the manifest; `/.well-known/assetlinks.json` on the site naming `dev.dpkp.shoebox` + the release cert SHA-256 fingerprints. |
+| iOS | `apple-app-site-association` (no extension) at `/.well-known/` naming team `J6RDFYB5LY` + `dev.dpkp.shoebox`; Associated Domains entitlement. |
 | macOS | `CFBundleURLTypes` for `shoebox://`; universal links via the same Associated Domains entitlement. |
 | All | Tauri deep-link plugin (or `onOpenURL` / `intent-filter`) → UI routes `#/pair?ticket=…` etc. into the existing screens. |
 

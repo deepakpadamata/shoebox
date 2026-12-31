@@ -856,7 +856,7 @@ async fn about_names_the_version_the_source_and_the_licences() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn leaving_a_library_sets_its_data_aside_and_the_next_start_is_a_first_run() {
     let root = tempfile::tempdir().unwrap();
-    let dir = root.path().join("org.shoebox.desktop");
+    let dir = root.path().join("dev.dpkp.shoebox");
     let a = open(&dir).await;
     assert!(a.leave_library().await.is_err(), "nothing to leave yet");
     a.create_library("MacBook", "keeper").await.unwrap();
@@ -872,7 +872,7 @@ async fn leaving_a_library_sets_its_data_aside_and_the_next_start_is_a_first_run
         kept.file_name()
             .unwrap()
             .to_string_lossy()
-            .starts_with(&format!("org.shoebox.desktop.left-{}-", &old[..8])),
+            .starts_with(&format!("dev.dpkp.shoebox.left-{}-", &old[..8])),
         "{} next to the data folder, named after the library",
         kept.display()
     );

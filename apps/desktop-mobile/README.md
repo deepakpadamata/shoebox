@@ -72,5 +72,5 @@ adb install -r gen/android/app/build/outputs/apk/universal/debug/app-universal-d
 ```
 The app core (iroh node, Loro store) runs inside the Android process and the UI renders in the system WebView.
 The UI switches to the phone layout on narrow screens. Background backup runs through WorkManager; with the debug build you can trigger it by hand:
-`adb shell am broadcast -n org.shoebox.desktop/.BurstNow -a org.shoebox.desktop.BURST_NOW` (watch `adb logcat -s ShoeboxBurst`).
+`adb shell am broadcast -n dev.dpkp.shoebox/.BurstNow -a dev.dpkp.shoebox.BURST_NOW` (watch `adb logcat -s ShoeboxBurst`).
 iOS is not built: it needs Xcode (`cargo tauri ios init`).

@@ -84,7 +84,7 @@ Populating got ten times faster as a side effect: each compaction during a burst
 ## Measured on the S25 (2026-11-17, R1-09)
 
 The app at 6988aa7 (debug APK built on `nest`), Android 17, 11 GB RAM. The gallery has about 5,170 photos and 880 videos, all
-referenced (A-092). `dumpsys meminfo org.shoebox.desktop`, in MB (PSS):
+referenced (A-092). `dumpsys meminfo dev.dpkp.shoebox`, in MB (PSS):
 
 | State | Total PSS | Native heap | Graphics | Java heap |
 |---|---|---|---|---|

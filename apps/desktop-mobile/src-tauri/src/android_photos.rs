@@ -18,7 +18,7 @@ pub fn init() -> TauriPlugin<Wry> {
     Builder::new("photo-library")
         .setup(|app, api| {
             let handle =
-                api.register_android_plugin("org.shoebox.desktop", "PhotoLibraryPlugin")?;
+                api.register_android_plugin("dev.dpkp.shoebox", "PhotoLibraryPlugin")?;
             app.manage(PhotoLibrary(handle));
             Ok(())
         })

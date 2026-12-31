@@ -1,4 +1,4 @@
-package org.shoebox.desktop
+package dev.dpkp.shoebox
 
 import android.media.MediaDataSource
 import android.net.Uri

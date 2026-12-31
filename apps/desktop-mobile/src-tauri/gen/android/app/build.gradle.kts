@@ -25,7 +25,7 @@ val keystoreProperties = Properties().apply {
 
 android {
     compileSdk = 37
-    namespace = "org.shoebox.desktop"
+    namespace = "dev.dpkp.shoebox"
     // The search model (assets/models, S1-08) is stored as is: it hardly compresses, and an
     // uncompressed asset can be measured before it is copied out.
     androidResources {
@@ -33,7 +33,7 @@ android {
     }
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "org.shoebox.desktop"
+        applicationId = "dev.dpkp.shoebox"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

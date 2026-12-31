@@ -2,14 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application>
         <!-- Debug builds only. Run one background burst:
-             adb shell am broadcast -n org.shoebox.desktop/.BurstNow -a org.shoebox.desktop.BURST_NOW -->
+             adb shell am broadcast -n dev.dpkp.shoebox/.BurstNow -a dev.dpkp.shoebox.BURST_NOW -->
         <receiver android:name=".BurstNow" android:exported="true">
-            <intent-filter><action android:name="org.shoebox.desktop.BURST_NOW" /></intent-filter>
+            <intent-filter><action android:name="dev.dpkp.shoebox.BURST_NOW" /></intent-filter>
         </receiver>
         <!-- Debug builds only. Run one indexing job:
-             adb shell am broadcast -n org.shoebox.desktop/.IndexNow -a org.shoebox.desktop.INDEX_NOW -->
+             adb shell am broadcast -n dev.dpkp.shoebox/.IndexNow -a dev.dpkp.shoebox.INDEX_NOW -->
         <receiver android:name=".IndexNow" android:exported="true">
-            <intent-filter><action android:name="org.shoebox.desktop.INDEX_NOW" /></intent-filter>
+            <intent-filter><action android:name="dev.dpkp.shoebox.INDEX_NOW" /></intent-filter>
         </receiver>
     </application>
 </manifest>

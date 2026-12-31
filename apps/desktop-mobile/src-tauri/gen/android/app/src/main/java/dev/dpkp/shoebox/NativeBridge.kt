@@ -1,4 +1,4 @@
-package org.shoebox.desktop
+package dev.dpkp.shoebox
 
 /** The headless entry into the Rust app core (see `android_bridge.rs`). */
 object NativeBridge {

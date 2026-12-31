@@ -1,6 +1,6 @@
 name: desktop-mobile
 options:
-  bundleIdPrefix: org.shoebox.desktop
+  bundleIdPrefix: dev.dpkp.shoebox
   deploymentTarget:
     iOS: 16.0
 fileGroups: [../../src]
@@ -11,7 +11,7 @@ settingGroups:
   app:
     base:
       PRODUCT_NAME: Shoebox
-      PRODUCT_BUNDLE_IDENTIFIER: org.shoebox.desktop
+      PRODUCT_BUNDLE_IDENTIFIER: dev.dpkp.shoebox
       CODE_SIGN_IDENTITY: "-"
       CODE_SIGN_STYLE: Manual
       DEVELOPMENT_TEAM: ""

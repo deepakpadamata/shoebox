@@ -125,6 +125,11 @@ pub struct PairGrant {
     pub role: Role,
     /// Devices to sync with first.
     pub peers: Vec<PeerAddr>,
+    /// Every device in the library as of the grant (including this one) — the joining
+    /// device knows its peers in the same transaction, not after a later sync.
+    pub devices: Vec<DeviceCert>,
+    /// Photos in the library at grant time, same transaction.
+    pub photos: u32,
 }
 
 // ---------- wire format ----------
@@ -146,6 +151,8 @@ struct Grant {
     inviter_admin: AdminCert,
     cap: LibraryCapability,
     peers: Vec<PeerAddr>,
+    devices: Vec<DeviceCert>,
+    photos: u32,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -434,11 +441,22 @@ async fn respond<L: LibraryStore>(
     ln.store()
         .apply_device_change(SignedDeviceChange::Device(cert.clone()))
         .await?;
+    let devices = ln
+        .store()
+        .device_list()
+        .await?
+        .devices
+        .into_iter()
+        .filter(|d| !d.revoked)
+        .collect();
+    let photos = ln.store().live_photo_count().await? as u32;
     let grant = Grant {
         cert,
         inviter_admin,
         cap,
         peers: vec![from_endpoint_addr(&ln.node().addr())],
+        devices,
+        photos,
     };
     write_msg(&mut send, &ToJoiner::Granted(Box::new(grant))).await?;
     send.finish()?;
@@ -583,6 +601,8 @@ impl Node {
             cert: grant.cert,
             role,
             peers: grant.peers,
+            devices: grant.devices,
+            photos: grant.photos,
         })
     }
 }

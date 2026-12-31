@@ -346,7 +346,13 @@ async fn add_device(
             }
             ev = events.recv() => match ev {
                 Ok(shoebox_node::NodeEvent::PairingDone { peer }) => {
-                    return Ok(json!({"device": hex::encode(peer.0), "name": peer_name}));
+                    // Same transaction as the addition: the joiner already has this
+                    // snapshot in its grant; report it here too.
+                    let list = ln.store().device_list().await?;
+                    let photos = ln.store().live_photo_count().await?;
+                    return Ok(json!({"device": hex::encode(peer.0), "name": peer_name,
+                        "devices": list.devices.iter().filter(|d| !d.revoked).count(),
+                        "photos": photos}));
                 }
                 Ok(shoebox_node::NodeEvent::PairingFailed { reason }) => bail!("{reason}"),
                 Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}

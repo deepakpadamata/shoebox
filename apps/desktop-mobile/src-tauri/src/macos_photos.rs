@@ -190,7 +190,7 @@ impl PhotoSource for PhotoKitSource {
             let t = CString::new("")?;
             let m = CString::new("counts")?;
             let r: ScanReply = decode(unsafe { sbp_scan_mode(t.as_ptr(), m.as_ptr()) })?;
-            Ok((r.counts.map(|c| c.photos as u32).unwrap_or(0), r.counts.map(|c| c.videos as u32).unwrap_or(0), 0.0))
+            let c = r.counts; Ok((c.map(|c| c.photos as u32).unwrap_or(0), c.map(|c| c.videos as u32).unwrap_or(0), 0.0))
         }))
     }
 

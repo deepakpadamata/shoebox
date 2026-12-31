@@ -23,6 +23,7 @@ extern "C" {
     fn sbp_permission() -> *mut c_char;
     fn sbp_request_permission() -> *mut c_char;
     fn sbp_scan(token: *const c_char) -> *mut c_char;
+    fn sbp_scan_mode(token: *const c_char, mode: *const c_char) -> *mut c_char;
     fn sbp_read(id: *const c_char, dir: *const c_char, network: bool) -> *mut c_char;
     fn sbp_frame(id: *const c_char) -> *mut c_char;
     fn sbp_free(p: *mut c_char);
@@ -67,6 +68,16 @@ struct ScanReply {
     assets: Vec<Asset>,
     removed: Vec<String>,
     token: String,
+    #[serde(default)]
+    counts: Option<CountsReply>,
+    #[serde(default)]
+    ids: Option<Vec<String>>,
+}
+
+#[derive(Deserialize)]
+struct CountsReply {
+    photos: u32,
+    videos: u32,
 }
 
 #[derive(Deserialize)]
@@ -171,6 +182,24 @@ impl PhotoSource for PhotoKitSource {
                 removed: r.removed,
                 token: r.token,
             })
+        }))
+    }
+
+    fn scan_counts(&self) -> BoxFuture<'_, Result<(u32, u32, f64)>> {
+        Box::pin(blocking(move || {
+            let t = CString::new("")?;
+            let m = CString::new("counts")?;
+            let r: ScanReply = decode(unsafe { sbp_scan_mode(t.as_ptr(), m.as_ptr()) })?;
+            Ok((r.counts.map(|c| c.photos as u32).unwrap_or(0), r.counts.map(|c| c.videos as u32).unwrap_or(0), 0.0))
+        }))
+    }
+
+    fn scan_ids(&self) -> BoxFuture<'_, Result<Vec<String>>> {
+        Box::pin(blocking(move || {
+            let t = CString::new("")?;
+            let m = CString::new("ids")?;
+            let r: ScanReply = decode(unsafe { sbp_scan_mode(t.as_ptr(), m.as_ptr()) })?;
+            Ok(r.ids.unwrap_or_default())
         }))
     }
 

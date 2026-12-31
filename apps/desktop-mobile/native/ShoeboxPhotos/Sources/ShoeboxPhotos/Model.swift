@@ -131,8 +131,16 @@ public struct ScanReply: Codable, Equatable, Sendable {
     public var assets: [AssetReply]
     public var removed: [String]
     public var token: String
+    /// Light-mode results only: `counts` for `mode == "counts"`, `ids` for `mode == "ids"`.
+    public var counts: CountsReply?
+    public var ids: [String]?
     /// Everything, not only changes: no token was given, or it could not be used.
     public var full: Bool
+}
+
+public struct CountsReply: Codable, Equatable, Sendable {
+    public var photos: Int
+    public var videos: Int
 }
 
 /// What a read wrote: the photo, and a Live Photo's video beside it.

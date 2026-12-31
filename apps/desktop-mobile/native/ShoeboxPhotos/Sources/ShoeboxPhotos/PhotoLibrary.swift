@@ -53,8 +53,23 @@ public enum PhotoLibrary {
 
     /// What changed since `token`, or everything when there is none or it can no longer be used.
     /// The next token is taken before a full walk, so a change during it is reported again.
-    public static func scan(token: String?) throws -> ScanReply {
+    public static func scan(token: String?, mode: String? = nil) throws -> ScanReply {
         try requireAccess()
+        // Light modes: count by media type or collect ids only — no per-asset resource
+        // reads (fileSize / locallyAvailable keys), which is what made a full scan bulky.
+        if mode == "counts" || mode == "ids" {
+            var photos = 0; var videos = 0
+            let ids = NSMutableArray()
+            PHAsset.fetchAssets(with: options()).enumerateObjects { a, _, _ in
+                guard a.mediaType == .image || a.mediaType == .video else { return }
+                if a.mediaType == .video { videos += 1 } else { photos += 1 }
+                if mode == "ids" { ids.add(a.localIdentifier) }
+            }
+            if mode == "ids" {
+                return ScanReply(assets: [], removed: [], token: "", full: false, counts: nil, ids: ids as [String])
+            }
+            return ScanReply(assets: [], removed: [], token: "", full: false, counts: CountsReply(photos: photos, videos: videos), ids: nil)
+        }
         let lib = PHPhotoLibrary.shared()
         // With only some photos shared the set is small, and what the person adds to it is not a
         // change PhotoKit reports: look at all of it every time.
@@ -70,7 +85,7 @@ public enum PhotoLibrary {
         PHAsset.fetchAssets(with: options()).enumerateObjects { a, _, _ in
             if let r = reply(a) { assets.append(r) }
         }
-        return ScanReply(assets: assets, removed: [], token: next, full: true)
+        return ScanReply(assets: assets, removed: [], token: next, full: true, counts: nil, ids: nil)
     }
 
     static func changes(_ lib: PHPhotoLibrary, since: PHPersistentChangeToken) throws -> ScanReply {
@@ -90,7 +105,7 @@ public enum PhotoLibrary {
                 if let r = reply(a) { assets.append(r) }
             }
         }
-        return ScanReply(assets: assets, removed: set.deleted, token: try archive(last), full: false)
+        return ScanReply(assets: assets, removed: set.deleted, token: try archive(last), full: false, counts: nil, ids: nil)
     }
 
     static func archive(_ t: PHPersistentChangeToken) throws -> String {

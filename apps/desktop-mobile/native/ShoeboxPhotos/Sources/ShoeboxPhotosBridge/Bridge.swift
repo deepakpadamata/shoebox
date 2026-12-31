@@ -35,6 +35,11 @@ public func sbp_scan(_ token: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CCh
     reply { try PhotoLibrary.scan(token: string(token).flatMap { $0.isEmpty ? nil : $0 }) }
 }
 
+@_cdecl("sbp_scan_mode")
+public func sbp_scan_mode(_ token: UnsafePointer<CChar>?, _ mode: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar> {
+    reply { try PhotoLibrary.scan(token: string(token).flatMap { $0.isEmpty ? nil : $0 }, mode: string(mode)) }
+}
+
 @_cdecl("sbp_read")
 public func sbp_read(_ id: UnsafePointer<CChar>, _ dir: UnsafePointer<CChar>, _ network: Bool) -> UnsafeMutablePointer<CChar> {
     reply {

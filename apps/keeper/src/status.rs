@@ -49,7 +49,6 @@ pub(crate) async fn devices(shared: &Shared) -> Result<Value> {
                 "role": role_name(d.role),
                 "online": online,
                 "revoked": d.revoked,
-                "admin": list.admins.iter().any(|a| a.admin == d.device),
                 "self": d.device == me,
             })
         })

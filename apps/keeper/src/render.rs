@@ -140,9 +140,6 @@ pub fn devices(v: &Value) -> String {
             "offline"
         };
         let mut tags = String::new();
-        if d["admin"] == true {
-            tags.push_str(" admin");
-        }
         if d["self"] == true {
             tags.push_str(" (this device)");
         }

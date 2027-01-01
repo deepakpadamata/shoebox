@@ -30,7 +30,7 @@ fn providers() -> Vec<ort::ep::ExecutionProviderDispatch> {
     eps
 }
 
-fn session(bytes: &[u8]) -> Result<Session> {
+pub(crate) fn session(bytes: &[u8]) -> Result<Session> {
     static ENV: std::sync::OnceLock<ort::environment::Environment> = std::sync::OnceLock::new();
     let env = ENV.get_or_init(|| ort::init().build().expect("ONNX Runtime env"));
     let path = std::env::temp_dir().join(format!("shoebox-{}-{}.onnx", std::process::id(), bytes.len()));

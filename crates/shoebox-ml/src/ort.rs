@@ -17,7 +17,7 @@ use shoebox_core::model::ModelId;
 use shoebox_search::encoder::{normalize, EncodeError, ImageEncoder, Rgb, TextEncoder};
 use shoebox_search::faces::{nms, similarity, warp, Detection, FaceDetector, FaceEmbedder, MIN_SCORE, TEMPLATE};
 use shoebox_search::models::CLIP_TOKENIZER;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub const DIMS: usize = 768;
 pub const SIZE: u32 = 256;
@@ -122,14 +122,82 @@ fn session_from(path: &Path) -> Result<Session> {
     session(&bytes)
 }
 
-fn run<'i, 'v: 'i, const N: usize>(session: &std::sync::Mutex<Session>, inputs: impl Into<ort::session::SessionInputs<'i, 'v, N>>, out: &str) -> Result<Vec<f32>, EncodeError> {
-    let mut guard = session.lock().unwrap();
+/// A bounded pool of sessions. `ort::Session::run` needs `&mut self`, so a single session
+/// serialises its callers; several sessions let concurrent callers overlap CPU decode and GPU
+/// inference (each session gets its own CUDA stream) while keeping VRAM bounded.
+struct SessionPool {
+    source: SessionSource,
+    max: usize,
+    idle: std::sync::Mutex<Vec<Session>>,
+}
+
+enum SessionSource {
+    Path(std::path::PathBuf),
+    Bytes(std::sync::Arc<Vec<u8>>),
+}
+
+impl SessionSource {
+    fn load(&self) -> Result<Session> {
+        match self {
+            Self::Path(p) => session_from(p),
+            Self::Bytes(b) => session(b),
+        }
+    }
+}
+
+struct SessionGuard<'a> {
+    pool: &'a SessionPool,
+    session: Option<Session>,
+}
+
+impl std::ops::Deref for SessionGuard<'_> {
+    type Target = Session;
+    fn deref(&self) -> &Session { self.session.as_ref().expect("session") }
+}
+impl std::ops::DerefMut for SessionGuard<'_> {
+    fn deref_mut(&mut self) -> &mut Session { self.session.as_mut().expect("session") }
+}
+impl Drop for SessionGuard<'_> {
+    fn drop(&mut self) {
+        if let Some(s) = self.session.take() {
+            let mut idle = self.pool.idle.lock().unwrap();
+            if idle.len() < self.pool.max {
+                idle.push(s);
+            }
+        }
+    }
+}
+
+impl SessionPool {
+    fn new(path: PathBuf, max: usize) -> Result<Self> {
+        let source = SessionSource::Path(path);
+        let first = source.load()?;
+        Ok(Self { source, max: max.max(1), idle: std::sync::Mutex::new(vec![first]) })
+    }
+
+    fn from_bytes(bytes: Vec<u8>, max: usize) -> Result<Self> {
+        let source = SessionSource::Bytes(std::sync::Arc::new(bytes));
+        let first = source.load()?;
+        Ok(Self { source, max: max.max(1), idle: std::sync::Mutex::new(vec![first]) })
+    }
+
+    fn checkout(&self) -> Result<SessionGuard<'_>> {
+        let session = match self.idle.lock().unwrap().pop() {
+            Some(s) => s,
+            None => self.source.load()?,
+        };
+        Ok(SessionGuard { pool: self, session: Some(session) })
+    }
+}
+
+fn run<'i, 'v: 'i, const N: usize>(pool: &SessionPool, inputs: impl Into<ort::session::SessionInputs<'i, 'v, N>>, out: &str) -> Result<Vec<f32>, EncodeError> {
+    let mut guard = pool.checkout().map_err(err)?;
     let outputs = guard.run(inputs).map_err(err)?;
     let (_, v) = outputs[out].try_extract_tensor::<f32>().map_err(err)?;
     Ok(v.to_vec())
 }
 
-pub struct ClipText { session: std::sync::Mutex<Session>, tokenizer: tokenizers::Tokenizer, model: ModelId }
+pub struct ClipText { pool: SessionPool, tokenizer: tokenizers::Tokenizer, model: ModelId }
 
 impl ClipText {
     pub fn bundled(dirs: &[std::path::PathBuf]) -> Result<Self> {
@@ -140,7 +208,7 @@ impl ClipText {
         Self::load(&path, tokenizers::Tokenizer::from_file(&tok_path).map_err(|e| anyhow::anyhow!("{e}"))?, shoebox_search::models::CLIP_MODEL)
     }
     pub fn load(path: &Path, tokenizer: tokenizers::Tokenizer, model: ModelId) -> Result<Self> {
-        Ok(Self { session: std::sync::Mutex::new(session_from(path)?), tokenizer, model })
+        Ok(Self { pool: SessionPool::new(path.to_path_buf(), 1)?, tokenizer, model })
     }
 }
 
@@ -150,17 +218,17 @@ impl TextEncoder for ClipText {
     fn encode_text(&self, text: &str) -> Result<Vec<f32>, EncodeError> {
         let mut ids: Vec<i64> = self.tokenizer.encode(text, true).map_err(|e| err(e.to_string()))?.get_ids().iter().map(|i| *i as i64).collect();
         ids.truncate(64); ids.resize(64, 0);
-        let mut v = run(&self.session, ort::inputs! { "input_ids" => ort::value::Tensor::from_array(([1, 64], ids)).map_err(err)? }, "pooler_output")?;
+        let mut v = run(&self.pool, ort::inputs! { "input_ids" => ort::value::Tensor::from_array(([1, 64], ids)).map_err(err)? }, "pooler_output")?;
         normalize(&mut v);
         Ok(v)
     }
 }
 
-pub struct ClipImage { session: std::sync::Mutex<Session>, model: ModelId }
+pub struct ClipImage { pool: SessionPool, model: ModelId }
 
 impl ClipImage {
-    pub fn load(path: &Path, model: ModelId) -> Result<Self> { Ok(Self { session: std::sync::Mutex::new(session_from(path)?), model }) }
-    pub fn from_bytes(bytes: &[u8], model: ModelId) -> Result<Self> { Ok(Self { session: std::sync::Mutex::new(session(bytes)?), model }) }
+    pub fn load(path: &Path, model: ModelId) -> Result<Self> { Ok(Self { pool: SessionPool::new(path.to_path_buf(), 1)?, model }) }
+    pub fn from_bytes(bytes: &[u8], model: ModelId) -> Result<Self> { Ok(Self { pool: SessionPool::from_bytes(bytes.to_vec(), 1)?, model }) }
 }
 
 impl ImageEncoder for ClipImage {
@@ -169,24 +237,30 @@ impl ImageEncoder for ClipImage {
     fn encode_image(&self, image: &Rgb) -> Result<Vec<f32>, EncodeError> {
         let s = SIZE as usize;
         let input = preprocess(image)?;
-        let mut v = run(&self.session, ort::inputs! { "pixel_values" => ort::value::Tensor::from_array(([1, 3, s, s], input)).map_err(err)? }, "pooler_output")?;
+        let mut v = run(&self.pool, ort::inputs! { "pixel_values" => ort::value::Tensor::from_array(([1, 3, s, s], input)).map_err(err)? }, "pooler_output")?;
         normalize(&mut v);
         Ok(v)
     }
 }
 
-pub struct YuNet { session: std::sync::Mutex<Session> }
+pub struct YuNet { pool: SessionPool }
 
 impl YuNet {
-    pub fn load(path: &Path) -> Result<Self> { Ok(Self { session: std::sync::Mutex::new(session_from(path)?) }) }
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self> { Ok(Self { session: std::sync::Mutex::new(session(bytes)?) }) }
+    pub fn load(path: &Path) -> Result<Self> { Ok(Self { pool: SessionPool::new(path.to_path_buf(), 1)? }) }
+    pub fn with_pool(path: &Path, max: usize) -> Result<Self> { Ok(Self { pool: SessionPool::new(path.to_path_buf(), max)? }) }
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> { Ok(Self { pool: SessionPool::from_bytes(bytes.to_vec(), 1)? }) }
 }
 
 impl FaceDetector for YuNet {
     fn detect(&self, image: &Rgb) -> Result<Vec<Detection>, EncodeError> {
         let s = 640usize;
         // Letterbox to 640x640, BGR (as the tract version does).
-        let img = image::RgbImage::from_raw(image.width, image.height, image.data.clone()).ok_or_else(|| err("image buffer does not match its size"))?;
+        let img = image::ImageBuffer::<image::Rgb<u8>, &[u8]>::from_raw(
+            image.width,
+            image.height,
+            image.data.as_slice(),
+        )
+        .ok_or_else(|| err("image buffer does not match its size"))?;
         let scale = 640f32 / image.width.max(image.height) as f32;
         let (w, h) = (((image.width as f32 * scale).round() as u32).clamp(1, 640), ((image.height as f32 * scale).round() as u32).clamp(1, 640));
         let small = image::imageops::resize(&img, w, h, image::imageops::FilterType::Triangle);
@@ -195,7 +269,7 @@ impl FaceDetector for YuNet {
             let i = y as usize * s + x as usize;
             input[i] = f32::from(p.0[2]); input[s * s + i] = f32::from(p.0[1]); input[2 * s * s + i] = f32::from(p.0[0]);
         }
-        let mut guard = self.session.lock().unwrap();
+        let mut guard = self.pool.checkout().map_err(err)?;
         let outputs = guard.run(ort::inputs! { "input" => ort::value::Tensor::from_array(([1, 3, s, s], input)).map_err(err)? }).map_err(err)?;
         let mut faces = vec![];
         for (k, stride) in [8u32, 16, 32].into_iter().enumerate() {
@@ -228,11 +302,12 @@ impl FaceDetector for YuNet {
     }
 }
 
-pub struct AuraFace { session: std::sync::Mutex<Session> }
+pub struct AuraFace { pool: SessionPool }
 
 impl AuraFace {
-    pub fn load(path: &Path) -> Result<Self> { Ok(Self { session: std::sync::Mutex::new(session_from(path)?) }) }
-    pub fn from_bytes(bytes: &[u8]) -> Result<Self> { Ok(Self { session: std::sync::Mutex::new(session(bytes)?) }) }
+    pub fn load(path: &Path) -> Result<Self> { Ok(Self { pool: SessionPool::new(path.to_path_buf(), 1)? }) }
+    pub fn with_pool(path: &Path, max: usize) -> Result<Self> { Ok(Self { pool: SessionPool::new(path.to_path_buf(), max)? }) }
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> { Ok(Self { pool: SessionPool::from_bytes(bytes.to_vec(), 1)? }) }
 }
 
 impl FaceEmbedder for AuraFace {
@@ -244,7 +319,7 @@ impl FaceEmbedder for AuraFace {
         for (i, px) in face.data.as_chunks::<3>().0.iter().enumerate() {
             for c in 0..3 { input[c * n + i] = f32::from(px[c]) / 255.0; }
         }
-        let mut v = run(&self.session, ort::inputs! { "data" => ort::value::Tensor::from_array(([1, 3, 112, 112], input)).map_err(err)? }, "1333")?;
+        let mut v = run(&self.pool, ort::inputs! { "data" => ort::value::Tensor::from_array(([1, 3, 112, 112], input)).map_err(err)? }, "1333")?;
         normalize(&mut v);
         Ok(v)
     }

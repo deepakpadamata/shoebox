@@ -49,11 +49,14 @@ pub(crate) async fn start(ln: &LibraryNode<Library>, opts: &KeeperOptions) {
         Ok(Err(e)) => return warn!("could not load the image model: {e:#}"),
         Err(e) => return warn!("could not load the image model: {e}"),
     };
-    // Faces (S1-17), when both face models are installed.
+    // Faces (S1-17), when both face models are installed. A small session pool lets the
+    // parallel face batch overlap GPU inference with CPU decode without unbounded VRAM.
+    let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
+    let face_pool = ((cores / 2).max(1) / 2).clamp(1, 3);
     if let (Some(d), Some(e)) = (locate(&FACE_DETECT, &dirs), locate(&FACE_EMBED, &dirs)) {
         match (
-            Reloading::<YuNet>::yunet(d),
-            Reloading::<AuraFace>::auraface(e),
+            Reloading::<YuNet>::yunet_pooled(d, face_pool),
+            Reloading::<AuraFace>::auraface_pooled(e, face_pool),
         ) {
             (Ok(detector), Ok(embedder)) => ln.set_faces(FaceModels {
                 detector: Arc::new(detector),
@@ -73,7 +76,6 @@ pub(crate) async fn start(ln: &LibraryNode<Library>, opts: &KeeperOptions) {
         Ok(Err(e)) => warn!("could not load the text models: {e:#}"),
         Err(e) => warn!("could not load the text models: {e}"),
     }
-    let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
     let cfg = IndexerConfig {
         always_on: true,
         threads: opts.max_threads.unwrap_or((cores / 2).max(1)),

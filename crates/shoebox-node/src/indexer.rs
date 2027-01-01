@@ -23,8 +23,8 @@ use shoebox_search::labels::{Labels, LABELS_VERSION, MIN_PROBABILITY};
 use shoebox_search::ocr::{wants_text, Ocr, OCR_ENGINE, OCR_MARK};
 use shoebox_search::shard::Face;
 use shoebox_search::shard::{sign_bits, Rows, Shard, TextRow, Vec8};
-use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
@@ -143,10 +143,131 @@ pub(crate) struct IndexerState {
     ocr: Mutex<Option<Arc<dyn Ocr>>>,
     /// Read text waiting for the next shard.
     ocr_rows: Mutex<ReadText>,
+    /// Bumped by structural library changes (photos, holdings, settings), invalidating the
+    /// cached face work queue.
+    work_generation: AtomicU64,
+    /// Cached face work so the whole library is not rescanned for every 16-photo batch.
+    face_queue: Mutex<Option<FaceQueue>>,
     /// This device's face models (S1-17), if it has them.
     faces: Mutex<Option<FaceModels>>,
     /// Faces found, waiting for the next shard.
     face_rows: Mutex<FoundFaces>,
+}
+
+/// Photos this device should look for faces in, scanned once and consumed in batches.
+struct FaceQueue {
+    model: ModelId,
+    generation: u64,
+    built: Instant,
+    pending: VecDeque<(PhotoId, Vec<Blake3Hash>)>,
+}
+
+/// Refresh the face queue every 10 minutes even without library changes, so photos that became
+/// due after the 48-hour grace are picked up.
+const FACE_QUEUE_TTL: Duration = Duration::from_secs(600);
+
+/// Feedback controller for the face batch size: grows while larger batches measurably improve
+/// throughput, backs off when they stop helping (contention, memory, pause latency).
+/// AIMD with hysteresis, evaluated after a few batches at the current size.
+#[derive(Debug, Clone)]
+pub(crate) struct AdaptiveBatch {
+    size: usize,
+    min: usize,
+    max: usize,
+    /// EWMA of photos/sec at the current size.
+    rate: Option<f64>,
+    samples: u32,
+}
+
+impl AdaptiveBatch {
+    pub(crate) fn new(min: usize, max: usize) -> Self {
+        let min = min.max(1);
+        Self { size: min, min, max: max.max(min), rate: None, samples: 0 }
+    }
+
+    pub(crate) fn size(&self) -> usize {
+        self.size
+    }
+
+    /// Feed one batch's throughput; returns the new size when it changed.
+    pub(crate) fn record(&mut self, done: usize, elapsed: Duration) -> Option<usize> {
+        if done == 0 || elapsed.is_zero() {
+            return None;
+        }
+        let observed = done as f64 / elapsed.as_secs_f64().max(1e-3);
+        let before = self.rate.unwrap_or(observed);
+        // Heavy smoothing and hysteresis: photos vary a lot in face count, so react to a
+        // sustained trend rather than chasing the mix of one batch.
+        let ewma = before * 0.7 + observed * 0.3;
+        self.rate = Some(ewma);
+        self.samples += 1;
+        if self.samples < 4 && observed > before * 0.75 {
+            return None;
+        }
+        let next = if ewma > before * 1.04 && self.size < self.max {
+            (self.size * 3 / 2).clamp(self.min + 1, self.max)
+        } else if ewma < before * 0.90 && self.size > self.min {
+            (self.size * 2 / 3).max(self.min)
+        } else {
+            return None;
+        };
+        if next == self.size {
+            return None;
+        }
+        self.size = next;
+        // Keep the EWMA across size changes: a sustained slowdown must keep backing off rather
+        // than forget that throughput was higher at the previous size.
+        self.samples = 0;
+        Some(next)
+    }
+}
+
+#[cfg(test)]
+mod adaptive_batch_tests {
+    use super::AdaptiveBatch;
+    use std::time::Duration;
+
+    #[test]
+    fn grows_while_throughput_improves_and_stops_at_max() {
+        let mut b = AdaptiveBatch::new(8, 64);
+        let mut grew = 0;
+        // Each batch is faster than the last: the controller should keep climbing.
+        for i in 1..=40 {
+            let seconds = 1.0 / (1.0 + i as f64 * 0.15);
+            if b.record(10, Duration::from_secs_f64(seconds)).is_some() {
+                grew += 1;
+            }
+        }
+        assert!(grew >= 2, "expected growth, got {grew}");
+        assert!(b.size() <= 64);
+        assert!(b.size() >= 48, "should climb toward max on sustained improvement");
+    }
+
+    #[test]
+    fn backs_off_when_throughput_drops_and_stays_in_bounds() {
+        let mut b = AdaptiveBatch::new(8, 64);
+        for i in 1..=20 {
+            b.record(10, Duration::from_secs_f64(1.0 / (1.0 + i as f64 * 0.2)));
+        }
+        assert!(b.size() > 8);
+        for _ in 0..30 {
+            b.record(10, Duration::from_secs(2));
+        }
+        assert!(b.size() >= 8 && b.size() <= 64);
+        // Further slow batches cannot go below min.
+        for _ in 0..30 {
+            b.record(10, Duration::from_secs(5));
+        }
+        assert_eq!(b.size(), 8);
+    }
+
+    #[test]
+    fn ignores_zero_or_empty_batches() {
+        let mut b = AdaptiveBatch::new(4, 32);
+        assert_eq!(b.record(0, Duration::from_secs(1)), None);
+        assert_eq!(b.record(10, Duration::ZERO), None);
+        assert_eq!(b.size(), 4);
+    }
 }
 
 /// The face detector and embedder, and the id their results are recorded under.
@@ -190,6 +311,14 @@ type FoundFaces = (Vec<(PhotoId, Vec<Face>)>, Option<Instant>);
 /// A photo's picture embedding and labels.
 type Encoded = (PhotoId, Vec<f32>, Vec<(u16, u8)>);
 
+/// Outcome of one face batch, so the indexer can adapt its size.
+#[derive(Default)]
+struct FaceBatchReport {
+    attempted: usize,
+    succeeded: usize,
+    elapsed: Duration,
+}
+
 #[derive(Default)]
 struct Buffer {
     model: Option<ModelId>,
@@ -229,6 +358,11 @@ impl<L: LibraryStore> LibraryNode<L> {
                     break;
                 }
                 if wakes_indexer(&change, &me) {
+                    // Shards arriving or leaving do not change the face work queue; structural
+                    // changes (photos, holdings, settings) do.
+                    if !matches!(change, shoebox_core::store::Change::IndexChanged) {
+                        inner.indexer.work_generation.fetch_add(1, Ordering::Relaxed);
+                    }
                     inner.indexer.wake.notify_one();
                 }
             }
@@ -660,39 +794,106 @@ impl<L: LibraryStore> LibraryNode<L> {
         Ok(out)
     }
 
-    /// Find faces in up to `batch` photos; true if there were any to look at.
+    /// Take up to `n` photos from the cached face work queue, rebuilding it only when it runs
+    /// dry, the face model changes, the library changes structurally, or the TTL passes.
+    async fn take_face_work(
+        &self,
+        cfg: &IndexerConfig,
+        since_ms: u64,
+        model: ModelId,
+        n: usize,
+    ) -> Result<Vec<(PhotoId, Vec<Blake3Hash>)>> {
+        let st = &self.inner.indexer;
+        let generation = st.work_generation.load(Ordering::Relaxed);
+        let fresh = st.face_queue.lock().unwrap().as_ref().is_some_and(|q| {
+            q.model == model
+                && q.generation == generation
+                && q.built.elapsed() < FACE_QUEUE_TTL
+                && !q.pending.is_empty()
+        });
+        if !fresh {
+            let work = self.face_work(model, cfg, since_ms).await?;
+            info!("face_work: {} photos queued", work.len());
+            *st.face_queue.lock().unwrap() = Some(FaceQueue {
+                model,
+                generation,
+                built: Instant::now(),
+                pending: work.into(),
+            });
+        }
+        let mut q = st.face_queue.lock().unwrap();
+        let pending = &mut q.as_mut().expect("face queue").pending;
+        Ok(pending.drain(..pending.len().min(n)).collect())
+    }
+
+    /// Find faces in up to `batch` photos, running the decode + models in parallel across
+    /// `cfg.threads`. Returns how much work was done so the caller can adapt the batch size.
     async fn find_some_faces(
         &self,
         cfg: &IndexerConfig,
         since_ms: u64,
         models: FaceModels,
-    ) -> Result<bool> {
+        batch: usize,
+    ) -> Result<FaceBatchReport> {
+        let started = Instant::now();
         if !self.people_on().await? {
-            return Ok(false);
+            return Ok(FaceBatchReport::default());
         }
-        let work = self.face_work(models.model, cfg, since_ms).await?;
-        info!("face_work: {} photos to look at", work.len());
-        if work.is_empty() {
-            return Ok(false);
+        let work = self
+            .take_face_work(cfg, since_ms, models.model, batch.max(1))
+            .await?;
+        let attempted = work.len();
+        if attempted == 0 {
+            return Ok(FaceBatchReport::default());
         }
-        for (id, sources) in work.into_iter().take(cfg.batch.max(1)) {
-            let m = models.clone();
-            let found = self
-                .read_first(&sources, move |bytes| describe_faces(bytes, &m))
-                .await?;
+        // One permit per decoded image: bounds in-flight memory regardless of batch size.
+        let sem = Arc::new(tokio::sync::Semaphore::new(cfg.threads.max(1)));
+        let mut jobs = Vec::with_capacity(attempted);
+        for (id, sources) in work {
+            let permit = sem.clone().acquire_owned().await.expect("semaphore open");
+            let sources_bytes = self.source_bytes(&sources).await?;
+            let det = models.detector.clone();
+            let emb = models.embedder.clone();
+            jobs.push(tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                let mut last = anyhow::anyhow!("no picture held here");
+                for bytes in &sources_bytes {
+                    match shoebox_media::decode_upright(bytes, shoebox_media::INDEX_LONG_EDGE) {
+                        Ok(img) => {
+                            let rgb = img.to_rgb8();
+                            let image = Rgb {
+                                width: rgb.width(),
+                                height: rgb.height(),
+                                data: rgb.into_raw(),
+                            };
+                            return (id, describe_faces(&image, &*det, &*emb));
+                        }
+                        Err(e) => {
+                            debug!("read_first: {e:#}");
+                            last = e.into();
+                        }
+                    }
+                }
+                (id, Err(last))
+            }));
+        }
+        let mut succeeded = 0;
+        for job in jobs {
+            let (id, found) = job.await?;
             match found {
                 Ok(faces) => {
+                    succeeded += 1;
                     let mut f = self.inner.indexer.face_rows.lock().unwrap();
                     f.1.get_or_insert_with(Instant::now);
                     f.0.push((id, faces));
                 }
                 Err(e) => {
-                    info!("face error in {id}: {e:#}");
+                    debug!("face error in {id}: {e:#}");
                     self.inner.indexer.failed.lock().unwrap().insert((2, id));
                 }
             }
         }
-        Ok(true)
+        Ok(FaceBatchReport { attempted, succeeded, elapsed: started.elapsed() })
     }
 
     /// The blobs this device holds that faces and text can be read from, best first: the
@@ -749,6 +950,16 @@ impl<L: LibraryStore> LibraryNode<L> {
         Ok(Err(last))
     }
 
+    /// Fetch the blobs to try for a photo, best first; the blocking worker decodes the first one
+    /// it can (an original this build cannot decode falls back to the preview).
+    async fn source_bytes(&self, sources: &[Blake3Hash]) -> Result<Vec<bytes::Bytes>> {
+        let mut out = Vec::with_capacity(sources.len());
+        for blob in sources {
+            out.push(self.node().blobs().get(blob).await?);
+        }
+        Ok(out)
+    }
+
     /// When this device first started indexing (the 48-hour grace counts from it at the earliest,
     /// so a device joining an old library does not take over everyone's share at once).
     fn indexer_since(&self) -> u64 {
@@ -771,27 +982,21 @@ impl<L: LibraryStore> LibraryNode<L> {
     }
 }
 
-/// The faces in a photo's preview (or original), as stored in a faces shard.
-fn describe_faces(bytes: &[u8], m: &FaceModels) -> Result<Vec<Face>> {
-    // Originals are brought down to 2048 px and turned upright, so face boxes are where a viewer
-    // shows the face; previews are smaller and already upright (`render.rs`).
-    let img = shoebox_media::decode_upright(bytes, shoebox_media::INDEX_LONG_EDGE)
-        .context("decoding a photo")?;
-    let rgb = img.to_rgb8();
-    let (w, h) = (rgb.width() as f32, rgb.height() as f32);
-    let image = Rgb {
-        width: rgb.width(),
-        height: rgb.height(),
-        data: rgb.into_raw(),
-    };
+/// The faces in a photo's decoded upright image, as stored in a faces shard.
+fn describe_faces(
+    image: &Rgb,
+    det: &dyn FaceDetector,
+    emb: &dyn FaceEmbedder,
+) -> Result<Vec<Face>> {
+    let (w, h) = (image.width as f32, image.height as f32);
     let norm = |v: f32, of: f32| ((v / of).clamp(0.0, 1.0) * 65_535.0).round() as u16;
     let mut out = vec![];
-    for d in m.detector.detect(&image)? {
+    for d in det.detect(image)? {
         let (bw, bh) = (d.bbox[2] - d.bbox[0], d.bbox[3] - d.bbox[1]);
         if bw.min(bh) < MIN_FACE_PX {
             continue;
         }
-        let v = m.embedder.embed(&image, &d.landmarks)?;
+        let v = emb.embed(image, &d.landmarks)?;
         let mut landmarks = [0u16; 10];
         for (i, l) in d.landmarks.iter().enumerate() {
             landmarks[2 * i] = norm(l[0], w);
@@ -836,6 +1041,10 @@ async fn index_loop<L: LibraryStore>(
     let mut announced_reads = 0u8;
     let mut announced_paused = false;
     let mut regrouped: Option<Instant> = None;
+    let mut face_batch = AdaptiveBatch::new(
+        cfg.batch.max(1),
+        (cfg.threads.max(1) * 32).clamp(32, 256),
+    );
     // The first round waits a full interval: at start other devices' shards are still arriving.
     let mut compacted: Option<Instant> = Some(Instant::now());
     let mut rate: u32 = cfg.rate_override.unwrap_or(30);
@@ -1028,15 +1237,23 @@ async fn index_loop<L: LibraryStore>(
                 }
                 if !ln.indexer_paused() && gate.may_index() {
                     set_stage("faces");
-                    match ln.find_some_faces(&cfg, since, faces).await {
-                        Ok(true) => {
-                            busy = true;
-                            st.wake.notify_one()
+                    match ln.find_some_faces(&cfg, since, faces, face_batch.size()).await {
+                        Ok(report) => {
+                            if report.attempted > 0 {
+                                busy = true;
+                                st.wake.notify_one();
+                                if let Some(next) =
+                                    face_batch.record(report.succeeded, report.elapsed)
+                                {
+                                    let pps = report.succeeded as f64
+                                        / report.elapsed.as_secs_f64().max(1e-3);
+                                    info!("face batch adapted to {next} ({pps:.1} photos/s)");
+                                }
+                            }
                         }
-                        Ok(false) => {}
                         Err(e) => warn!("could not look for faces: {e:#}"),
                     }
-                    info!("face_rows now {}", st.face_rows.lock().unwrap().0.len());
+                    debug!("face_rows now {}", st.face_rows.lock().unwrap().0.len());
                     let full = st.face_rows.lock().unwrap().0.len() >= cfg.shard_size;
                     if full {
                         if let Err(e) = ln.flush_index().await {

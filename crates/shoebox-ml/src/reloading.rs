@@ -73,12 +73,25 @@ impl Reloading<YuNet> {
     pub fn yunet(path: PathBuf) -> Result<Self> {
         Self::new(move || YuNet::load(&path), |_| (ModelId([0; 32]), 0))
     }
+
+    /// Allow up to `max` concurrent detections (each gets its own ORT session / CUDA stream).
+    pub fn yunet_pooled(path: PathBuf, max: usize) -> Result<Self> {
+        Self::new(move || YuNet::with_pool(&path, max), |_| (ModelId([0; 32]), 0))
+    }
 }
 
 impl Reloading<AuraFace> {
     pub fn auraface(path: PathBuf) -> Result<Self> {
         Self::new(
             move || AuraFace::load(&path),
+            |m| (ModelId([0; 32]), m.dims()),
+        )
+    }
+
+    /// Allow up to `max` concurrent embeddings (each gets its own ORT session / CUDA stream).
+    pub fn auraface_pooled(path: PathBuf, max: usize) -> Result<Self> {
+        Self::new(
+            move || AuraFace::with_pool(&path, max),
             |m| (ModelId([0; 32]), m.dims()),
         )
     }

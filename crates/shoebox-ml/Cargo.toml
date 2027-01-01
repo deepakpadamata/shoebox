@@ -33,14 +33,11 @@ ort = { version = "2.0.0-rc.15", optional = true, features = ["coreml"] }
 [target.'cfg(target_os = "android")'.dependencies]
 ort = { version = "2.0.0-rc.15", optional = true, features = ["nnapi", "xnnpack"] }
 
-[target.'cfg(all(target_os = "linux", not(target_env = "musl")))'.dependencies]
-ort = { version = "2.0.0-rc.15", optional = true, features = ["cuda"] }
-
 [target.'cfg(target_os = "windows")'.dependencies]
 ort = { version = "2.0.0-rc.15", optional = true, features = ["cuda"] }
 
-[target.'cfg(all(target_os = "linux", target_env = "musl"))'.dependencies]
-ort = { version = "2.0.0-rc.15", optional = true, features = ["load-dynamic"] }
-
-[target.'cfg(target_arch = "x86_64")'.dependencies]
+# x86_64 macOS only: pyke has no x86_64-apple-darwin prebuilt, so that slice
+# loads the aarch64 framework at runtime. Linux (keeper) static-links the
+# CPU-only prebuilt instead: pyke has no musl dist, so the keeper is glibc.
+[target.'cfg(all(target_arch = "x86_64", target_os = "macos"))'.dependencies]
 ort = { version = "2.0.0-rc.15", optional = true, features = ["load-dynamic"] }

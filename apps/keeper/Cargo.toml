@@ -37,7 +37,7 @@ futures.workspace = true
 clap = { version = "4", features = ["derive", "env"] }
 tikv-jemallocator = { version = "0.6", optional = true }
 
-# The Linux release is static musl, and musl's allocator keeps what the indexer and the blob store free:
+# The Linux release is glibc (pyke has no musl ONNX Runtime prebuilt), and glibc's allocator keeps what the indexer and the blob store free:
 # a keeper on it reached 19 GB in a day, 24,000 small mappings and never shrinking. On jemalloc the same
 # keeper stayed under 900 MB for hours and gave memory back.
 [target.'cfg(target_env = "musl")'.dependencies]

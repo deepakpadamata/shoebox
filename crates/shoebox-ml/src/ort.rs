@@ -72,7 +72,14 @@ pub(crate) fn session(bytes: &[u8]) -> Result<Session> {
     std::fs::write(&path, bytes).with_context(|| format!("writing {}", path.display()))?;
     let mut builder = Session::builder(env).map_err(|e| anyhow::anyhow!("{e}"))?;
     builder = builder.with_execution_providers(providers()).map_err(|e| anyhow::anyhow!("{e}"))?;
-    builder.commit_from_file(path).map_err(|e| anyhow::anyhow!("{e}"))
+    let with_cuda = builder.commit_from_file(path.clone());
+    // A CUDA EP that registers but cannot allocate (GPU memory taken by
+    // another process) fails the whole session, so retry on CPU only.
+    if with_cuda.is_err() && !providers().is_empty() {
+        let mut builder = Session::builder(env).map_err(|e| anyhow::anyhow!("{e}"))?;
+        return builder.commit_from_file(path).map_err(|e| anyhow::anyhow!("{e}"));
+    }
+    with_cuda.map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 fn session_from(path: &Path) -> Result<Session> {

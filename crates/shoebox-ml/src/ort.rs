@@ -18,7 +18,6 @@ use shoebox_search::encoder::{normalize, EncodeError, ImageEncoder, Rgb, TextEnc
 use shoebox_search::faces::{nms, similarity, warp, Detection, FaceDetector, FaceEmbedder, MIN_SCORE, TEMPLATE};
 use shoebox_search::models::CLIP_TOKENIZER;
 use std::path::Path;
-use std::sync::Arc;
 
 pub const DIMS: usize = 768;
 pub const SIZE: u32 = 256;

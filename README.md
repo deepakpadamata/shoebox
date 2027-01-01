@@ -72,6 +72,8 @@ one on a keeper, counts as backed up. *Delete* moves a photo to Recently Deleted
 
 - [User guide](docs/guides/user-guide.md): roles, sharing albums with other people, freeing space,
   when something goes wrong.
+- [Critical user journeys](docs/notes/journeys.md): the 20 journeys a release must get right.
+- [Test coverage report](docs/notes/test-coverage.md) and [testing framework](docs/notes/testing-framework.md): what is tested, what is not, and how to close the gaps.
 - [Keeper guide](docs/guides/keeper-guide.md): sizing, running it as a service, every `shoebox-keeper` command.
 - [Relay guide](docs/guides/relay-guide.md): running your own relay instead of iroh's public ones.
 

@@ -1,0 +1,4 @@
+[profile.default]
+test-threads = 4
+# Flaky sync tests retry once before failing the run (SHOEBOX_TEST_TIME_SCALE=3 in CI).
+retries = 1

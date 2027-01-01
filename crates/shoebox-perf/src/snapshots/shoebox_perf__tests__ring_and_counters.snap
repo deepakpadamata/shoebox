@@ -1,0 +1,11 @@
+---
+source: crates/shoebox-perf/src/lib.rs
+expression: ev
+---
+{
+  "ts_ms": 0,
+  "kind": "search",
+  "name": "query",
+  "value": 12.0,
+  "unit": "ms"
+}

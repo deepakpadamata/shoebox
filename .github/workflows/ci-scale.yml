@@ -1,0 +1,14 @@
+name: CI scale
+on:
+  schedule: [{cron: "0 4 * * *"}]
+  workflow_dispatch:
+jobs:
+  scale:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace --release -- --ignored --test-threads 4
+      - run: cargo run --release -p store-bench -- --backend loro --photos 100000

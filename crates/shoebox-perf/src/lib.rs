@@ -199,6 +199,9 @@ mod tests {
         counter("photos", 4);
         assert_eq!(counters().get("photos"), Some(&7));
         let _t = Timer::start("fetch", "blob");
+        let mut ev = PerfEvent::new("search", "query").with_value(12.0, "ms");
+        ev.ts_ms = 0;
+        insta::assert_json_snapshot!(ev);
         let _ = rss_bytes();
     }
 }

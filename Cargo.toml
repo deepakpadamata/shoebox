@@ -14,6 +14,7 @@ members = [
     "crates/shoebox-web",
     "crates/shoebox-web-live",
     "crates/shoebox-testkit",
+    "crates/shoebox-journey",
     "apps/keeper",
     "apps/cloud",
     "apps/cloud-worker",

@@ -20,6 +20,7 @@ futures.workspace = true
 chacha20poly1305 = "0.10"
 
 [dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }
 proptest.workspace = true
 curve25519-dalek = "5"
 hex.workspace = true
@@ -30,3 +31,7 @@ testing = []
 
 [lints]
 workspace = true
+
+[[bench]]
+name = "at_risk"
+harness = false

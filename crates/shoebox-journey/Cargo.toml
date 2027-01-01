@@ -1,0 +1,25 @@
+[package]
+name = "shoebox-journey"
+description = "Journey integration tests: one test per critical user journey (docs/notes/journeys.md)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "Apache-2.0 OR MIT"
+publish = false
+
+[dependencies]
+shoebox-core.workspace = true
+shoebox-node.workspace = true
+shoebox-store.workspace = true
+shoebox-testkit.workspace = true
+tokio.workspace = true
+anyhow.workspace = true
+futures.workspace = true
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+shoebox-core = { workspace = true, features = ["testing"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[lints]
+workspace = true

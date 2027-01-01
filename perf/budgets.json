@@ -1,0 +1,25 @@
+{
+  "budgets": {
+    "sync/batch": {
+      "p95": 50,
+      "unit": "ms"
+    },
+    "search/query": {
+      "p95": 150,
+      "unit": "ms"
+    },
+    "startup/cold_start": {
+      "p95": 2000,
+      "unit": "ms"
+    },
+    "fetch/blob": {
+      "p95": 10000,
+      "unit": "ms"
+    },
+    "index/photos_per_min": {
+      "p5": 300,
+      "unit": "per_min"
+    }
+  },
+  "note": "p95 ceilings (p5 floor for rates); see docs/notes/perf.md"
+}

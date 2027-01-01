@@ -46,7 +46,7 @@ impl SearchSettings {
     }
 }
 
-/// Where this build keeps model files: its resources, then the data folder.
+/// Where this build keeps model files: the data folder's `models/` (downloaded at runtime).
 pub fn model_dirs(extra: &[PathBuf], data_dir: &std::path::Path) -> Vec<PathBuf> {
     let mut dirs = extra.to_vec();
     dirs.push(data_dir.join("models"));
@@ -149,10 +149,13 @@ impl AppCore {
         ln.set_text_encoder(Arc::new(move || {
             Ok(Arc::new(ClipText::bundled(&d)?) as Arc<dyn TextEncoder>)
         }));
-        for file in ALL {
-            if let Some(path) = locate(file, &dirs) {
-                if let Err(e) = ln.share_model(file, &path).await {
-                    tracing::warn!("could not offer {}: {e:#}", file.name);
+        // Fetch anything not already here (blob store, data folder, a peer, then the
+        // release) so every platform gets the models at runtime, not from the build.
+        if SearchSettings::load(self.data_dir()).index {
+            let sources = self.model_sources(true);
+            for file in ALL {
+                if let Err(e) = ln.model_bytes_from(file, &sources).await {
+                    tracing::warn!("could not get {}: {e:#}", file.name);
                 }
             }
         }

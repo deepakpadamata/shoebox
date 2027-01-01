@@ -259,12 +259,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(lock);
     let opts = AppOptions {
         secrets: Some(secret_store(app.handle(), &data_dir)),
-        // Release builds bundle the search models as resources (tauri.models.conf.json).
-        model_dirs: app
-            .path()
-            .resource_dir()
-            .map(|d| vec![d.join("models")])
-            .unwrap_or_default(),
+        // Models are fetched at runtime into the data folder's `models/` (see
+        // `search_models::model_sources`); nothing is bundled in the build.
+        model_dirs: vec![],
         ..AppOptions::default()
     };
     let core = tauri::async_runtime::block_on(AppCore::open(&data_dir, opts))?;

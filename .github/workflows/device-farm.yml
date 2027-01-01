@@ -4,7 +4,10 @@ on:
   workflow_dispatch:
 jobs:
   farm:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64]
+    env:
+      NEST_HOST: ${{ secrets.NEST_HOST }}
+      ADB_SERIAL: ${{ secrets.ADB_SERIAL }}
     steps:
       - uses: actions/checkout@v4
       - run: scripts/device-farm.sh

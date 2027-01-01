@@ -18,5 +18,6 @@ export default defineConfig({
     },
   },
   build: { target: 'es2022', sourcemap: true },
-  test: { environment: 'node', include: ['src/**/*.test.ts'] },
+  test: { environment: 'jsdom', include: ['src/**/*.test.ts'] },
+  resolve: { conditions: ['browser', 'development'] },
 });

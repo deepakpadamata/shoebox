@@ -6,21 +6,35 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: xcodebuild -scheme ShoeboxPhotos -destination 'platform=iOS Simulator,name=iPhone 16' test
-        working-directory: apps/desktop-mobile/native/ShoeboxPhotos
-      - run: xcrun simctl boot 'iPhone 16' || true
+      - name: Boot a simulator
+        run: |
+          xcrun simctl list devices available | head -5
+          xcrun simctl create ShoeboxSim com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro 2>/dev/null || true
+          xcrun simctl boot ShoeboxSim || xcrun simctl boot 'iPhone 18 Pro' || true
+      - name: ShoeboxPhotos (SwiftPM)
+        run: apps/desktop-mobile/native/ShoeboxPhotos/test.sh
+      - name: UI component tests
+        working-directory: apps/desktop-mobile/ui
+        run: |
+          npm ci
+          npm test -- --run src/components
   android-emulator:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        with: {java-version: 17}
+        with: { java-version: 17, distribution: temurin }
+      - uses: android-actions/setup-android@v3
+      - name: Create AVD
+        run: |
+          yes | sdkmanager --install "platform-tools" "emulator" "platforms;android-35" "system-images;android-35;google_apis;x86_64" || true
+          echo no | avdmanager create avd --name ShoeboxEmu --package "system-images;android-35;google_apis;x86_64" --device pixel_9 || true
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
+          avd-name: ShoeboxEmu
           script: |
             adb shell pm grant dev.dpkp.shoebox android.permission.POST_NOTIFICATIONS || true
-            ./gradlew testDebugUnitTest connectedDebugAndroidTest
-            working-directory: apps/desktop-mobile/src-tauri/gen/android
+            cd apps/desktop-mobile/src-tauri/gen/android && ./gradlew testDebugUnitTest

@@ -12,7 +12,7 @@ shoebox-core.workspace = true
 shoebox-media.workspace = true
 shoebox-search.workspace = true
 # 0.23.0-0.23.4 had an advisory on the ONNX loader (docs/notes/search-models.md).
-ort = { version = "2.0.0-rc.15", optional = true, default-features = false, features = ["download-binaries", "coreml", "nnapi", "cuda", "xnnpack", "tls-rustls", "std"] }
+ort = { version = "2.0.0-rc.15", optional = true, default-features = false, features = ["download-binaries", "std", "tls-rustls", "lax-feature-matching"] }
 tokenizers = "0.22"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 blake3.workspace = true
@@ -26,3 +26,18 @@ workspace = true
 [features]
 default = ["ort"]
 ort = ["dep:ort"]
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+ort = { version = "2.0.0-rc.15", optional = true, features = ["coreml"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+ort = { version = "2.0.0-rc.15", optional = true, features = ["nnapi", "xnnpack"] }
+
+[target.'cfg(all(target_os = "linux", not(target_env = "musl")))'.dependencies]
+ort = { version = "2.0.0-rc.15", optional = true, features = ["cuda"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+ort = { version = "2.0.0-rc.15", optional = true, features = ["cuda"] }
+
+[target.'cfg(all(target_os = "linux", target_env = "musl"))'.dependencies]
+ort = { version = "2.0.0-rc.15", optional = true, features = ["load-dynamic"] }

@@ -4,7 +4,12 @@
 //! fallback. Windows/Linux: CUDA EP. PP-OCR on ONNX Runtime too.
 
 use anyhow::{Context, Result};
-use ort::ep::{CoreML, CUDA, NNAPI};
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+use ort::ep::CoreML;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+use ort::ep::CUDA;
+#[cfg(target_os = "android")]
+use ort::ep::NNAPI;
 use ort::ep::coreml::ComputeUnits;
 use ort::session::Session;
 use shoebox_core::model::ModelId;

@@ -1,4 +1,4 @@
-//! Text in photos (S2-03) with PaddleOCR's PP-OCRv5 mobile models on tract: one engine for Android,
+//! Text in photos (S2-03) with PaddleOCR's PP-OCRv5 mobile models on ONNX Runtime: one engine for Android,
 //! Windows, Linux and the keeper (the Mac keeps Apple Vision). Open models (Apache-2.0), nothing
 //! leaves the device.
 //!
@@ -26,12 +26,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::Path;
 use std::sync::Mutex;
-#[cfg(not(feature = "ort"))]
-use tract_onnx::prelude::*;
-#[cfg(feature = "ort")]
 type Plan = Arc<Mutex<ort::session::Session>>;
-#[cfg(not(feature = "ort"))]
-type Plan = Arc<TypedRunnableModel>;
 
 /// The longest side of a photo given to the reader (the recogniser reads crops of it at this
 /// size, so small print stays legible); the detector sees it at [`DET_LONG`].
@@ -66,21 +61,8 @@ fn err(e: impl std::fmt::Display) -> EncodeError {
     EncodeError(e.to_string())
 }
 
-#[cfg(feature = "ort")]
 fn plan(bytes: &[u8], _shape: [usize; 4]) -> Result<Plan> {
     Ok(Arc::new(Mutex::new(crate::ort::session(bytes)?)))
-}
-
-#[cfg(not(feature = "ort"))]
-fn plan(bytes: &[u8], shape: [usize; 4]) -> Result<Plan> {
-    use tract_onnx::prelude::*;
-    // The exported graphs carry shape annotations tract cannot unify with its own.
-    tract_onnx::onnx()
-        .with_ignore_value_info(true)
-        .model_for_read(&mut std::io::Cursor::new(bytes))?
-        .with_input_fact(0, InferenceFact::dt_shape(f32::datum_type(), shape))?
-        .into_optimized()?
-        .into_runnable()
 }
 
 /// PP-OCRv5 mobile detection and Latin recognition.
@@ -170,18 +152,12 @@ impl PpOcr {
                 input[c * h * w + i] = (f32::from(p.0[src]) / 255.0 - mean[c]) / std[c];
             }
         }
-        #[cfg(feature = "ort")]
         let prob: Vec<f32> = {
             let plan = self.det_plan(h, w)?;
             let mut guard = plan.lock().unwrap();
             let outputs = guard.run(ort::inputs! { "x" => ort::value::Tensor::from_array(([1, 3, h, w], input)).map_err(err)? }).map_err(err)?;
             let (_, prob) = outputs["fetch_name_0"].try_extract_tensor::<f32>().map_err(err)?;
             prob.to_vec()
-        };
-        #[cfg(not(feature = "ort"))]
-        let prob: Vec<f32> = {
-            let out = self.det_plan(h, w)?.run(tvec!(Tensor::from(tract_ndarray::Array4::from_shape_vec((1, 3, h, w), input)?).into())).map_err(err)?;
-            out[0].to_plain_array_view::<f32>().map_err(err)?.iter().copied().collect()
         };
         if prob.len() != h * w {
             bail!("the detector answered {} values for {h}x{w}", prob.len());
@@ -229,19 +205,12 @@ impl PpOcr {
                 input[c * REC_H * w + i] = (f32::from(p.0[src]) / 255.0 - 0.5) / 0.5;
             }
         }
-        #[cfg(feature = "ort")]
         let (shape, flat): (Vec<usize>, Vec<f32>) = {
             let plan = self.rec_plan(w)?;
             let mut guard = plan.lock().unwrap();
             let outputs = guard.run(ort::inputs! { "x" => ort::value::Tensor::from_array(([1, 3, REC_H, w], input)).map_err(err)? }).map_err(err)?;
             let (shape, flat) = outputs["fetch_name_0"].try_extract_tensor::<f32>().map_err(err)?;
             (shape.iter().map(|&d| d as usize).collect(), flat.to_vec())
-        };
-        #[cfg(not(feature = "ort"))]
-        let (shape, flat): (Vec<usize>, Vec<f32>) = {
-            let out = self.rec_plan(w)?.run(tvec!(Tensor::from(tract_ndarray::Array4::from_shape_vec((1, 3, REC_H, w), input)?).into())).map_err(err)?;
-            let view = out[0].to_plain_array_view::<f32>().map_err(err)?;
-            (view.shape().to_vec(), view.iter().copied().collect())
         };
         if shape.len() != 3 {
             bail!("the recogniser answered a tensor of shape {shape:?}");

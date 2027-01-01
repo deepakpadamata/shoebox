@@ -17,6 +17,33 @@ use std::sync::Arc;
 pub const DIMS: usize = 768;
 pub const SIZE: u32 = 256;
 
+const MEAN: [f32; 3] = [0.5, 0.5, 0.5];
+const STD: [f32; 3] = [0.5, 0.5, 0.5];
+
+pub fn preprocess(image: &Rgb) -> Result<Vec<f32>, EncodeError> {
+    let img = image::RgbImage::from_raw(image.width, image.height, image.data.clone())
+        .ok_or_else(|| err("image buffer does not match its size"))?;
+    let scale = SIZE as f32 / image.width.min(image.height) as f32;
+    let (w, h) = (
+        ((image.width as f32 * scale).round() as u32).max(SIZE),
+        ((image.height as f32 * scale).round() as u32).max(SIZE),
+    );
+    let resized = image::imageops::resize(&img, w, h, image::imageops::FilterType::CatmullRom);
+    let (x0, y0) = ((w - SIZE) / 2, (h - SIZE) / 2);
+    let s = SIZE as usize;
+    let mut out = vec![0f32; 3 * s * s];
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let p = resized.get_pixel(x0 + x, y0 + y).0;
+            for c in 0..3 {
+                out[c * s * s + y as usize * s + x as usize] =
+                    (f32::from(p[c]) / 255.0 - MEAN[c]) / STD[c];
+            }
+        }
+    }
+    Ok(out)
+}
+
 fn err(e: impl std::fmt::Display) -> EncodeError { EncodeError(e.to_string()) }
 
 fn providers() -> Vec<ort::ep::ExecutionProviderDispatch> {
@@ -91,7 +118,7 @@ impl ImageEncoder for ClipImage {
     fn dims(&self) -> usize { DIMS }
     fn encode_image(&self, image: &Rgb) -> Result<Vec<f32>, EncodeError> {
         let s = SIZE as usize;
-        let input = crate::clip::preprocess(image)?;
+        let input = preprocess(image)?;
         let mut v = run(&self.session, ort::inputs! { "pixel_values" => ort::value::Tensor::from_array(([1, 3, s, s], input)).map_err(err)? }, "pooler_output")?;
         normalize(&mut v);
         Ok(v)

@@ -12,7 +12,6 @@ shoebox-core.workspace = true
 shoebox-media.workspace = true
 shoebox-search.workspace = true
 # 0.23.0-0.23.4 had an advisory on the ONNX loader (docs/notes/search-models.md).
-tract-onnx = { version = "=0.23.9", optional = true }
 ort = { version = "2.0.0-rc.15", optional = true, default-features = false, features = ["download-binaries", "coreml", "nnapi", "cuda", "xnnpack", "tls-rustls", "std"] }
 tokenizers = "0.22"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
@@ -25,6 +24,5 @@ serde_json = "1"
 [lints]
 workspace = true
 [features]
-default = ["tract"]
-tract = ["dep:tract-onnx"]
+default = ["ort"]
 ort = ["dep:ort"]

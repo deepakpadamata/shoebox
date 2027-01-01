@@ -41,3 +41,6 @@ ort = { version = "2.0.0-rc.15", optional = true, features = ["cuda"] }
 
 [target.'cfg(all(target_os = "linux", target_env = "musl"))'.dependencies]
 ort = { version = "2.0.0-rc.15", optional = true, features = ["load-dynamic"] }
+
+[target.'cfg(target_arch = "x86_64")'.dependencies]
+ort = { version = "2.0.0-rc.15", optional = true, features = ["load-dynamic"] }

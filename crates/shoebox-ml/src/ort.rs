@@ -6,10 +6,13 @@
 use anyhow::{Context, Result};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 use ort::ep::CoreML;
-#[cfg(any(target_os = "linux", target_os = "windows"))]
+#[cfg(all(target_os = "linux", not(target_env = "musl")))]
+use ort::ep::CUDA;
+#[cfg(target_os = "windows")]
 use ort::ep::CUDA;
 #[cfg(target_os = "android")]
 use ort::ep::NNAPI;
+#[cfg(any(target_os = "macos", target_os = "ios"))]
 use ort::ep::coreml::ComputeUnits;
 use ort::session::Session;
 use shoebox_core::model::ModelId;
@@ -57,7 +60,8 @@ fn providers() -> Vec<ort::ep::ExecutionProviderDispatch> {
     eps.push(CoreML::default().with_compute_units(ComputeUnits::All).build());
     #[cfg(target_os = "android")]
     eps.push(NNAPI::default().build());
-    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    #[cfg(all(target_os = "linux", not(target_env = "musl")))]
+#[cfg(target_os = "windows")]
     eps.push(CUDA::default().build());
     eps
 }

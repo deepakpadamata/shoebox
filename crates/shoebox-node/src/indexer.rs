@@ -327,6 +327,7 @@ impl<L: LibraryStore> LibraryNode<L> {
             (std::mem::take(&mut f.0), model)
         };
         if let (false, Some(model)) = (found.is_empty(), face_model) {
+            info!("flushing {} face rows", found.len());
             let ids = found.iter().map(|(id, _)| *id).collect();
             let dims = found
                 .iter()
@@ -670,6 +671,7 @@ impl<L: LibraryStore> LibraryNode<L> {
             return Ok(false);
         }
         let work = self.face_work(models.model, cfg, since_ms).await?;
+        info!("face_work: {} photos to look at", work.len());
         if work.is_empty() {
             return Ok(false);
         }
@@ -685,7 +687,7 @@ impl<L: LibraryStore> LibraryNode<L> {
                     f.0.push((id, faces));
                 }
                 Err(e) => {
-                    debug!("could not look for faces in {id}: {e:#}");
+                    info!("face error in {id}: {e:#}");
                     self.inner.indexer.failed.lock().unwrap().insert((2, id));
                 }
             }
@@ -741,7 +743,7 @@ impl<L: LibraryStore> LibraryNode<L> {
             let r = read.clone();
             match tokio::task::spawn_blocking(move || r(&bytes)).await? {
                 Ok(v) => return Ok(Ok(v)),
-                Err(e) => last = e,
+                Err(e) => { info!("read_first {blob}: {e:#}"); last = e; }
             }
         }
         Ok(Err(last))
@@ -1034,6 +1036,7 @@ async fn index_loop<L: LibraryStore>(
                         Ok(false) => {}
                         Err(e) => warn!("could not look for faces: {e:#}"),
                     }
+                    info!("face_rows now {}", st.face_rows.lock().unwrap().0.len());
                     let full = st.face_rows.lock().unwrap().0.len() >= cfg.shard_size;
                     if full {
                         if let Err(e) = ln.flush_index().await {

@@ -7855,6 +7855,7 @@ dependencies = [
  "shoebox-media",
  "shoebox-perf",
  "shoebox-search",
+ "shoebox-store",
  "shoebox-store-mem",
  "tempfile",
  "thiserror 2.0.21",

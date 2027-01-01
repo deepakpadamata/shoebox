@@ -93,11 +93,11 @@ pub const CLIP_MODEL: ModelId = ModelId([
 
 pub const CLIP_DIMS: usize = 768;
 
-pub const FACES_PREPROCESS: &str = "yunet-2023mar on the upright preview or original (EXIF orientation applied, at most 2048 px) letterboxed into 640 (BGR, 0-255), score >= 0.8, NMS 0.3, faces >= 40 px; auraface-v1-glent100 on the face aligned to the ArcFace 112 template (RGB, 0-255); L2-normalised 512-d";
+pub const FACES_PREPROCESS: &str = "yunet-2023mar on the upright preview or original (EXIF orientation applied, at most 2048 px) letterboxed into 640 (BGR, 0-255), score >= 0.8, NMS 0.3, faces >= 40 px; auraface-v1-glent100 on the face aligned to the ArcFace 112 template (RGB, 0-1); L2-normalised 512-d";
 
 pub const FACES_MODEL: ModelId = ModelId([
-    26, 34, 240, 5, 161, 244, 173, 231, 191, 28, 250, 141, 41, 71, 34, 229, 247, 198, 90, 158, 26,
-    123, 0, 238, 255, 47, 22, 22, 168, 9, 43, 228,
+    184, 31, 162, 174, 87, 43, 39, 177, 201, 206, 15, 226, 13, 62, 110, 65, 84, 200, 134, 165,
+    229, 152, 11, 24, 28, 159, 183, 71, 124, 22, 90, 0,
 ]);
 
 pub const FACE_DIMS: usize = 512;

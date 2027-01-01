@@ -45,6 +45,7 @@ rustix = { version = "1", features = ["fs"] }
 [dev-dependencies]
 tempfile.workspace = true
 shoebox-store-mem.workspace = true
+shoebox-store = { path = "../shoebox-store" }
 xtask = { path = "../../xtask" }
 
 [lints]

@@ -70,30 +70,20 @@ shoebox-testkit = { path = "crates/shoebox-testkit" }
 shoebox-perf = { path = "crates/shoebox-perf" }
 
 # Keep build artifacts small: full debuginfo for the iroh dependency tree made `target/` 13 GB.
+# Dev builds are for iteration, not size: optimise everything (own crates included)
+# and keep the incremental cache so a one-line change rebuilds one crate, not all.
 [profile.dev]
 debug = "line-tables-only"
-# The incremental cache alone grew past 4 GB here; builds are fast enough without it.
-incremental = false
+opt-level = 2
+incremental = true
+codegen-units = 16
 
-# Dependencies are built optimised even in debug builds; our own crates stay quick to rebuild.
+# Dependencies are built optimised even in debug builds.
 # Unoptimised crypto, hashing and iroh-docs' database made tests ten times slower on x86 Linux than
 # on Apple silicon (a 1,500-record sync: 35 s against 0.4 s optimised), so they failed on CI and on
 # the keeper box; and a debug phone build read video at 3 MB/s, slower than the video plays.
 [profile.dev.package."*"]
 debug = false
-opt-level = 2
-
-# rav1e's generic encoder is compiled into the crate that calls it: unoptimised, a 640 px AVIF
-# preview took 1 s instead of 0.1 s, and import tests timed out.
-[profile.dev.package.shoebox-media]
-opt-level = 2
-
-# Cloud encryption streams and label scoring are hot loops in our own code: unoptimised, the 64 MiB
-# cloud round trip took 18.8 s on a Ryzen 5 3600 and 6.5 s on an M4 (0.4 s on both optimised).
-[profile.dev.package.shoebox-core]
-opt-level = 2
-
-[profile.dev.package.shoebox-search]
 opt-level = 2
 
 # Smaller downloads: the keeper went from 47.6 MB to 27.7 MB (macOS arm64). Fat LTO failed to link and took longer.
@@ -102,6 +92,9 @@ opt-level = 2
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+# Release defaults to no incremental cache: one-line changes re-LTO-linked
+# everything (~2 min). Keep the cache so only touched crates rebuild.
+incremental = true
 
 # Stripping symbols also drops the WebAssembly target-features section, and wasm-bindgen then cannot tell the
 # Worker uses reference types (worker-build's catch wrappers need them). wasm-opt shrinks it afterwards anyway.

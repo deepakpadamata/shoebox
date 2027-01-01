@@ -59,10 +59,43 @@ fn providers() -> Vec<ort::ep::ExecutionProviderDispatch> {
     #[cfg(target_os = "android")]
     eps.push(NNAPI::default().build());
     #[cfg(any(target_os = "windows", all(target_os = "linux", target_env = "gnu")))]
-    // CUDA first; ONNX Runtime falls back to the CPU EP if the EP or
-    // libcudart is missing (no GPU, no CUDA_HOME, wrong driver).
-    eps.push(CUDA::default().build());
+    // CUDA first, but only if there is GPU memory to run in: a session
+    // created with CUDA still fails every run (cublasCreate) when another
+    // process holds the GPU, so check free memory once and use CPU then.
+    if cuda_available() {
+        eps.push(CUDA::default().build());
+    }
     eps
+}
+
+fn parse_free_mib(out: &str) -> Option<u32> {
+    out.trim().split_whitespace().next().map(|x| x.parse().ok()).flatten()
+}
+
+fn cuda_available() -> bool {
+    static OK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *OK.get_or_init(|| {
+        std::process::Command::new("nvidia-smi")
+            .args(["--query-gpu=memory.free", "--format=csv,noheader", "-i", "0"])
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .and_then(|s| parse_free_mib(&s))
+            .map_or(false, |free_mib| free_mib >= 2048)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_free_mib;
+
+    #[test]
+    fn parse_free_mib_reads_nvidia_smi_output() {
+        assert_eq!(parse_free_mib("383 MiB\n"), Some(383));
+        assert_eq!(parse_free_mib("  12345 MiB"), Some(12345));
+        assert_eq!(parse_free_mib(""), None);
+        assert_eq!(parse_free_mib("No devices were found"), None);
+    }
 }
 
 pub(crate) fn session(bytes: &[u8]) -> Result<Session> {
@@ -77,8 +110,11 @@ pub(crate) fn session(bytes: &[u8]) -> Result<Session> {
     // another process) fails the whole session, so retry on CPU only.
     if with_cuda.is_err() && !providers().is_empty() {
         let mut builder = Session::builder(env).map_err(|e| anyhow::anyhow!("{e}"))?;
-        return builder.commit_from_file(path).map_err(|e| anyhow::anyhow!("{e}"));
+        let cpu = builder.commit_from_file(path.clone());
+        let _ = std::fs::remove_file(&path);
+        return cpu.map_err(|e| anyhow::anyhow!("{e}"));
     }
+    let _ = std::fs::remove_file(&path);
     with_cuda.map_err(|e| anyhow::anyhow!("{e}"))
 }
 
@@ -207,7 +243,7 @@ impl FaceEmbedder for AuraFace {
         let n = 112 * 112;
         let mut input = vec![0f32; 3 * n];
         for (i, px) in face.data.as_chunks::<3>().0.iter().enumerate() {
-            for c in 0..3 { input[c * n + i] = f32::from(px[c]); }
+            for c in 0..3 { input[c * n + i] = f32::from(px[c]) / 255.0; }
         }
         let mut v = run(&self.session, ort::inputs! { "data" => ort::value::Tensor::from_array(([1, 3, 112, 112], input)).map_err(err)? }, "1333")?;
         normalize(&mut v);

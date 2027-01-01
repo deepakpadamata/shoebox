@@ -69,6 +69,7 @@ fn device_added() -> String {
 ts_type! {
     /// Settings → About.
     pub struct AboutInfo {
+    pub build_id: String,
         pub version: String,
         /// The commit this build comes from (`unknown` outside a git checkout).
         pub commit: String,

@@ -592,6 +592,7 @@ impl AppCore {
     pub fn about(&self) -> crate::types::AboutInfo {
         crate::types::AboutInfo {
             version: env!("CARGO_PKG_VERSION").into(),
+            build_id: shoebox_core::build_id().into(),
             commit: env!("SHOEBOX_COMMIT").into(),
             source_url: env!("CARGO_PKG_REPOSITORY").into(),
         }

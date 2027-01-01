@@ -42,3 +42,26 @@ fn encode(width: u32, height: u32, content_seed: u64, app1: Option<Vec<u8>>) -> 
         .expect("encode in-memory JPEG");
     out
 }
+
+/// A face-like JPEG: skin ellipse + two eyes on a background, seeded so the
+/// same identity looks similar and different identities differ. For the
+/// generated-faces dataset (docs/notes/testing-framework.md).
+pub fn render_face_jpeg(width: u32, height: u32, content_seed: u64, identity: u32) -> Vec<u8> {
+    let (w, h) = (width as usize, height as usize);
+    let skin = [(220u8, 180u8, 140u8), (180, 130, 100), (240, 200, 170), (160, 110, 80)][(identity % 4) as usize];
+    let mut rgb = Vec::with_capacity(w * h * 3);
+    for y in 0..h {
+        for x in 0..w {
+            let cx = x as f64 / w as f64 - 0.5;
+            let cy = y as f64 / h as f64 - 0.5;
+            let in_face = (cx * cx) / 0.16 + (cy * cy) / 0.25 < 1.0;
+            let eye = ((cx.abs() - 0.18).abs() < 0.03 && cy.abs() < 0.03) || (cx.abs() < 0.03 && (cy + 0.12).abs() < 0.03);
+            let (r, g, b) = if eye { (20, 20, 20) } else if in_face { skin } else { (100 + (content_seed as u8 & 0x1F), 100, 100) };
+            rgb.extend_from_slice(&[r, g, b]);
+        }
+    }
+    let mut out = Vec::new();
+    let mut enc = Encoder::new(&mut out, 80);
+    enc.encode(&rgb, w as u16, h as u16, ColorType::Rgb).expect("encode face JPEG");
+    out
+}

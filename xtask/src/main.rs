@@ -23,12 +23,14 @@ fn main() -> ExitCode {
             out,
             seed,
             metadata_only,
+            realistic,
         } => {
             let start = Instant::now();
             match generate(&Options {
                 preset,
                 out_dir: out.clone(),
                 seed,
+                realistic,
                 metadata_only,
             }) {
                 Ok(s) => {
@@ -47,6 +49,24 @@ fn main() -> ExitCode {
                     eprintln!("error: {e}");
                     ExitCode::FAILURE
                 }
+            }
+        }
+        Command::KeeperFixture { out, seed } => {
+            match xtask::keeper_fixture::generate(&out, seed) {
+                Ok(s) => { println!("keeper fixture: {} photos, build_id {}, written to {}", s.photos, s.build_id, out.display()); ExitCode::SUCCESS }
+                Err(e) => { eprintln!("error: {e}"); ExitCode::FAILURE }
+            }
+        }
+        Command::Faces { out, seed } => {
+            match xtask::faces::generate(&out, seed) {
+                Ok(s) => { println!("{} faces ({} identities) written to {}", s.faces, s.identities, out.display()); ExitCode::SUCCESS }
+                Err(e) => { eprintln!("error: {e}"); ExitCode::FAILURE }
+            }
+        }
+        Command::CameraRoll { out, seed } => {
+            match xtask::camera_roll::generate(&out, seed) {
+                Ok(s) => { println!("camera-roll seed: {} photos written to {}", s.photos, out.display()); ExitCode::SUCCESS }
+                Err(e) => { eprintln!("error: {e}"); ExitCode::FAILURE }
             }
         }
         Command::Exports { out } => {

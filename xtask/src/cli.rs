@@ -10,10 +10,17 @@ pub enum Command {
         out: PathBuf,
         seed: u64,
         metadata_only: Option<bool>,
+        realistic: bool,
     },
     Samples {
         out: PathBuf,
     },
+    /// `keeper-fixture`: deterministic pre-created keeper library (root key, certs, 20 photos).
+    KeeperFixture { out: PathBuf, seed: u64 },
+    /// `faces`: generated face JPEGs, 10 identities x 20 photos, with labels.
+    Faces { out: PathBuf, seed: u64 },
+    /// `camera-roll`: seed manifest for iOS/Android camera rolls.
+    CameraRoll { out: PathBuf, seed: u64 },
     /// `fixtures --preset takeout`: a synthetic Google Takeout in zip parts.
     Takeout {
         out: PathBuf,
@@ -60,7 +67,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     match it.next() {
         None | Some("help" | "--help" | "-h") => Ok(Command::Help),
         Some("fixtures") => {
-            let (mut preset, mut out, mut seed, mut meta) = (Preset::Medium, None, 1u64, None);
+            let (mut preset, mut out, mut seed, mut meta, mut realistic) = (Preset::Medium, None, 1u64, None, false);
             let mut takeout = false;
             while let Some(flag) = it.next() {
                 let mut value = |name: &str| it.next().ok_or(format!("{name} needs a value"));
@@ -81,6 +88,7 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
                     }
                     "--metadata-only" => meta = Some(true),
                     "--with-files" => meta = Some(false),
+                    "--realistic" => realistic = true,
                     other => return Err(format!("unknown flag `{other}`")),
                 }
             }
@@ -89,12 +97,43 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
                 return Ok(Command::Takeout { out, seed });
             }
             let out = out.unwrap_or_else(|| PathBuf::from("fixtures-out").join(preset.name()));
-            Ok(Command::Fixtures {
-                preset,
-                out,
-                seed,
-                metadata_only: meta,
-            })
+            Ok(Command::Fixtures { preset, out, seed, metadata_only: meta, realistic })
+        }
+        Some("keeper-fixture") => {
+            let mut out = PathBuf::from("fixtures-out/keeper-fixture");
+            let mut seed = 1u64;
+            while let Some(flag) = it.next() {
+                match flag {
+                    "--out" => out = PathBuf::from(it.next().ok_or("--out needs a value")?),
+                    "--seed" => seed = it.next().ok_or("--seed needs a value")?.parse().map_err(|_| "--seed must be a number")?,
+                    other => return Err(format!("unknown flag `{other}`")),
+                }
+            }
+            Ok(Command::KeeperFixture { out, seed })
+        }
+        Some("faces") => {
+            let mut out = PathBuf::from("fixtures-out/faces");
+            let mut seed = 1u64;
+            while let Some(flag) = it.next() {
+                match flag {
+                    "--out" => out = PathBuf::from(it.next().ok_or("--out needs a value")?),
+                    "--seed" => seed = it.next().ok_or("--seed needs a value")?.parse().map_err(|_| "--seed must be a number")?,
+                    other => return Err(format!("unknown flag `{other}`")),
+                }
+            }
+            Ok(Command::Faces { out, seed })
+        }
+        Some("camera-roll") => {
+            let mut out = PathBuf::from("fixtures-out/camera-roll");
+            let mut seed = 1u64;
+            while let Some(flag) = it.next() {
+                match flag {
+                    "--out" => out = PathBuf::from(it.next().ok_or("--out needs a value")?),
+                    "--seed" => seed = it.next().ok_or("--seed needs a value")?.parse().map_err(|_| "--seed must be a number")?,
+                    other => return Err(format!("unknown flag `{other}`")),
+                }
+            }
+            Ok(Command::CameraRoll { out, seed })
         }
         Some("samples") => {
             let mut out = PathBuf::from("fixtures/samples");
@@ -159,7 +198,8 @@ mod tests {
                 preset: Preset::Medium,
                 out: PathBuf::from("fixtures-out/medium"),
                 seed: 1,
-                metadata_only: None
+                metadata_only: None,
+                realistic: false
             })
         );
     }
@@ -174,7 +214,8 @@ mod tests {
                 preset: Preset::Large,
                 out: PathBuf::from("/tmp/x"),
                 seed: 9,
-                metadata_only: Some(false)
+                metadata_only: Some(false),
+                realistic: false
             })
         );
         assert!(matches!(

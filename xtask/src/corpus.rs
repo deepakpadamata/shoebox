@@ -101,6 +101,13 @@ const SPAN_SECS: u64 = 12 * 365 * 86_400; // ~12 years
 
 /// Deterministic plan: `duplicate_percent` of photos are exact copies of an earlier one.
 pub fn plan(count: usize, seed: u64, duplicate_percent: u32) -> Vec<PhotoSpec> {
+    plan_with(count, seed, duplicate_percent, false)
+}
+
+/// Like `plan`, but `realistic` adds large phone-sized originals and bursts
+/// (many photos in one hour, as a real holiday produces), so budgets are not
+/// fiction for tiny 64px fixtures.
+pub fn plan_with(count: usize, seed: u64, duplicate_percent: u32, realistic: bool) -> Vec<PhotoSpec> {
     let mut rng = Rng(seed);
     let mut out: Vec<PhotoSpec> = Vec::with_capacity(count);
     let mut originals: Vec<usize> = Vec::new();
@@ -116,7 +123,12 @@ pub fn plan(count: usize, seed: u64, duplicate_percent: u32) -> Vec<PhotoSpec> {
             continue;
         }
         let (make, model, lens) = CAMERAS[rng.below(CAMERAS.len() as u64) as usize];
-        let (width, height) = SIZES[rng.below(SIZES.len() as u64) as usize];
+        let (width, height) = if realistic && rng.below(100) < 10 {
+            // Phone originals: a few percent are full-size, not thumbnails.
+            [(4032, 3024), (3024, 4032), (1920, 1080)][(rng.below(3) as usize)]
+        } else {
+            SIZES[rng.below(SIZES.len() as u64) as usize]
+        };
         let gps = (rng.below(100) < 40).then(|| {
             let (lat, lon) = PLACES[rng.below(PLACES.len() as u64) as usize];
             (
@@ -128,7 +140,12 @@ pub fn plan(count: usize, seed: u64, duplicate_percent: u32) -> Vec<PhotoSpec> {
             make: make.into(),
             model: model.into(),
             lens: (rng.below(100) < 80).then(|| lens.into()),
-            taken_at_secs: START_SECS + rng.below(SPAN_SECS) as i64,
+            taken_at_secs: if realistic && !out.is_empty() && rng.below(100) < 25 {
+                // Burst: taken within the hour of the previous photo.
+                out.last().unwrap().exif.taken_at_secs + rng.below(3600) as i64
+            } else {
+                START_SECS + rng.below(SPAN_SECS) as i64
+            },
             gps,
             width,
             height,
@@ -151,6 +168,7 @@ pub struct Options {
     pub preset: Preset,
     pub out_dir: PathBuf,
     pub seed: u64,
+    pub realistic: bool,
     /// `None` = the preset's default.
     pub metadata_only: Option<bool>,
 }
@@ -187,7 +205,7 @@ pub fn generate(opts: &Options) -> io::Result<Summary> {
     let metadata_only = opts
         .metadata_only
         .unwrap_or(opts.preset.metadata_only_by_default());
-    let specs = plan(opts.preset.count(), opts.seed, 5);
+    let specs = plan_with(opts.preset.count(), opts.seed, 5, opts.realistic);
     fs::create_dir_all(&opts.out_dir)?;
     let manifest = opts.out_dir.join("manifest.jsonl");
     let mut writer = BufWriter::new(fs::File::create(&manifest)?);

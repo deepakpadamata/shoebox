@@ -149,6 +149,7 @@ fn generate_small_writes_files_manifest_and_dedupes() {
         preset: Preset::Small,
         out_dir: out.clone(),
         seed: 1,
+        realistic: false,
         metadata_only: None,
     })
     .unwrap();
@@ -195,6 +196,7 @@ fn metadata_only_mode_writes_just_the_manifest() {
         preset: Preset::Small,
         out_dir: out.clone(),
         seed: 1,
+        realistic: false,
         metadata_only: Some(true),
     })
     .unwrap();

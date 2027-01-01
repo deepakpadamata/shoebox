@@ -60,6 +60,7 @@ pub(crate) async fn report(shared: &Shared) -> Result<Value> {
     let mut out = json!({
         "schema": SCHEMA_VERSION,
         "version": env!("CARGO_PKG_VERSION"),
+        "build_id": shoebox_core::build_id(),
         // The saved name (`pair --name`, `recover --name`), not the one the daemon started with.
         "name": shared.node.config().name,
         "device_id": hex::encode(shared.node.id().as_bytes()),

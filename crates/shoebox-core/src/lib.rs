@@ -23,5 +23,10 @@ pub mod policy;
 pub mod share;
 pub mod store;
 
+/// Build ID stamped at compile time (git SHA or SHOEBOX_BUILD_ID); paired with the version.
+pub fn build_id() -> &'static str {
+    env!("SHOEBOX_BUILD_ID", "dev")
+}
+
 pub use hlc::{Hlc, HlcClock};
 pub use ids::{Blake3Hash, EndpointId, Timestamp};

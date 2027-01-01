@@ -391,7 +391,12 @@ re-adding it needs the six digits again. **Failure that matters:**
 a revoked device still syncing; or rotation (re-issuing all
 certs, pruning superseded ones) not yet existing.
 
-## J16 · Recover from losing a device (or all of them)
+## J16 · ~~Recover from losing a device (or all of them)~~ — RETIRED (Jan 2027)
+
+Manual restore/recover is not a path: every path needs >0 surviving devices, and
+0 survivors ≡ creating a new library. Kept only to record the decision.
+
+## J16 (retired) · Recover from losing a device (or all of them)
 
 **Actor:** Owner. **Goal:** survive a lost phone; understand
 what happens when everything is lost. **Features:** F1.4, F4.5.
@@ -400,7 +405,7 @@ what happens when everything is lost. **Features:** F1.4, F4.5.
    (*Backup → Devices*). The root key lives on the survivors,
    so role changes and revokes work through any surviving
    device. Re-pair the lost one (J2) once it returns.
-2. **Lost every device:** there is no recovery kit and no
+2. **Lost every device:** ≡ new library (J1). There is no recovery kit and no
    phrase — the root key is per-device. A new install starts a
    new library; a data-only restore plus the old-fashioned
    pairing gets the photos back but leaves a stale duplicate
@@ -417,6 +422,9 @@ user guide) after the kit was removed; or a restore that
 joins but keeps a ghost device.
 
 ## J17 · Upgrade every device
+
+Tested with the mock keeper: `cargo xtask keeper-fixture` (deterministic root key,
+certs, 20 photos, build ID) + a second build — diff initial vs final state.
 
 **Actor:** Owner / keeper operator. **Goal:** a new build must
 not orphan the old library. **Features:** release profile,
@@ -444,7 +452,8 @@ new `dev.dpkp.shoebox` one confusing pairing.
 **Actor:** Joiner / Member / Owner. **Goal:** tap, don't paste.
 **Features:** deep links (site pages + native plugin).
 
-1. Pairing: `https://shoebox.dpkp.dev/pair?ticket=…` opens
+1. Pairing: `shoebox://pair?ticket=…` (or `https://shoebox.dpkp.dev/pair?ticket=…`
+   if absolutely necessary) opens
    Onboarding with the ticket pre-filled (J2, J4).
 2. Shared-album join: `/join?invite=…` opens Albums → join,
    invitation pre-filled (J10).

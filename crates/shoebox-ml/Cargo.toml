@@ -36,6 +36,11 @@ ort = { version = "2.0.0-rc.15", optional = true, features = ["nnapi", "xnnpack"
 [target.'cfg(target_os = "windows")'.dependencies]
 ort = { version = "2.0.0-rc.15", optional = true, features = ["cuda"] }
 
+# Linux keeper: CUDA EP, CPU EP as fallback. pyke has no musl dist, so this is
+# the glibc x86_64-unknown-linux-gnu dist (cuda13); CUDA_HOME=/opt/cuda.
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+ort = { version = "2.0.0-rc.15", optional = true, features = ["cuda"] }
+
 # x86_64 macOS only: pyke has no x86_64-apple-darwin prebuilt, so that slice
 # loads the aarch64 framework at runtime. Linux (keeper) static-links the
 # CPU-only prebuilt instead: pyke has no musl dist, so the keeper is glibc.

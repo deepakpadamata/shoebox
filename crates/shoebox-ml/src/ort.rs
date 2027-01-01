@@ -1,12 +1,12 @@
 //! ONNX Runtime backend: same encoders, hardware execution providers.
 //!
 //! Apple: CoreML EP (Neural Engine). Android: NNAPI EP (NPU) with XNNPACK
-//! fallback. Windows: CUDA EP. Linux keeper: CPU EP only (no musl prebuilt). PP-OCR on ONNX Runtime too.
+//! fallback. Windows/Linux: CUDA EP (CPU EP fallback). PP-OCR on ONNX Runtime too.
 
 use anyhow::{Context, Result};
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 use ort::ep::CoreML;
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", all(target_os = "linux", target_env = "gnu")))]
 use ort::ep::CUDA;
 #[cfg(target_os = "android")]
 use ort::ep::NNAPI;
@@ -58,7 +58,9 @@ fn providers() -> Vec<ort::ep::ExecutionProviderDispatch> {
     eps.push(CoreML::default().with_compute_units(ComputeUnits::All).build());
     #[cfg(target_os = "android")]
     eps.push(NNAPI::default().build());
-    #[cfg(target_os = "windows")]
+    #[cfg(any(target_os = "windows", all(target_os = "linux", target_env = "gnu")))]
+    // CUDA first; ONNX Runtime falls back to the CPU EP if the EP or
+    // libcudart is missing (no GPU, no CUDA_HOME, wrong driver).
     eps.push(CUDA::default().build());
     eps
 }

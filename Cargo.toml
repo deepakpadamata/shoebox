@@ -62,7 +62,7 @@ shoebox-store-loro = { path = "crates/shoebox-store-loro" }
 shoebox-store = { path = "crates/shoebox-store" }
 shoebox-media = { path = "crates/shoebox-media" }
 shoebox-search = { path = "crates/shoebox-search" }
-shoebox-ml = { path = "crates/shoebox-ml" }
+shoebox-ml = { path = "crates/shoebox-ml", features = ["ort"] }
 shoebox-node = { path = "crates/shoebox-node" }
 shoebox-web = { path = "crates/shoebox-web" }
 shoebox-testkit = { path = "crates/shoebox-testkit" }

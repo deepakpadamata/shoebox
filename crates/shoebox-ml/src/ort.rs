@@ -1,0 +1,174 @@
+//! ONNX Runtime backend: same encoders, hardware execution providers.
+//!
+//! Apple: CoreML EP (Neural Engine). Android: NNAPI EP (NPU) with XNNPACK
+//! fallback. Windows/Linux: CUDA EP. PP-OCR stays on tract (Apple uses Vision).
+
+use anyhow::{Context, Result};
+use ort::ep::{CoreML, CUDA, NNAPI};
+use ort::ep::coreml::ComputeUnits;
+use ort::session::Session;
+use shoebox_core::model::ModelId;
+use shoebox_search::encoder::{normalize, EncodeError, ImageEncoder, Rgb, TextEncoder};
+use shoebox_search::faces::{nms, similarity, warp, Detection, FaceDetector, FaceEmbedder, MIN_SCORE, TEMPLATE};
+use shoebox_search::models::CLIP_TOKENIZER;
+use std::path::Path;
+use std::sync::Arc;
+
+pub const DIMS: usize = 768;
+pub const SIZE: u32 = 256;
+
+fn err(e: impl std::fmt::Display) -> EncodeError { EncodeError(e.to_string()) }
+
+fn providers() -> Vec<ort::ep::ExecutionProviderDispatch> {
+    let mut eps: Vec<ort::ep::ExecutionProviderDispatch> = vec![];
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    eps.push(CoreML::default().with_compute_units(ComputeUnits::All).build());
+    #[cfg(target_os = "android")]
+    eps.push(NNAPI::default().build());
+    #[cfg(any(target_os = "linux", target_os = "windows"))]
+    eps.push(CUDA::default().build());
+    eps
+}
+
+fn session(bytes: &[u8]) -> Result<Session> {
+    static ENV: std::sync::OnceLock<ort::environment::Environment> = std::sync::OnceLock::new();
+    let env = ENV.get_or_init(|| ort::init().build().expect("ONNX Runtime env"));
+    let path = std::env::temp_dir().join(format!("shoebox-{}-{}.onnx", std::process::id(), bytes.len()));
+    std::fs::write(&path, bytes).with_context(|| format!("writing {}", path.display()))?;
+    let mut builder = Session::builder(env).map_err(|e| anyhow::anyhow!("{e}"))?;
+    builder = builder.with_execution_providers(providers()).map_err(|e| anyhow::anyhow!("{e}"))?;
+    builder.commit_from_file(path).map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+fn session_from(path: &Path) -> Result<Session> {
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    session(&bytes)
+}
+
+fn run<'i, 'v: 'i, const N: usize>(session: &std::sync::Mutex<Session>, inputs: impl Into<ort::session::SessionInputs<'i, 'v, N>>, out: &str) -> Result<Vec<f32>, EncodeError> {
+    let mut guard = session.lock().unwrap();
+    let outputs = guard.run(inputs).map_err(err)?;
+    let (_, v) = outputs[out].try_extract_tensor::<f32>().map_err(err)?;
+    Ok(v.to_vec())
+}
+
+pub struct ClipText { session: std::sync::Mutex<Session>, tokenizer: tokenizers::Tokenizer, model: ModelId }
+
+impl ClipText {
+    pub fn bundled(dirs: &[std::path::PathBuf]) -> Result<Self> {
+        use shoebox_search::models::CLIP_TEXT;
+        let path = crate::files::locate(&CLIP_TEXT, dirs)
+            .with_context(|| format!("{} is not installed", CLIP_TEXT.name))?;
+        let tok_path = crate::files::locate(&CLIP_TOKENIZER, dirs).with_context(|| format!("{} is not installed", CLIP_TOKENIZER.name))?;
+        Self::load(&path, tokenizers::Tokenizer::from_file(&tok_path).map_err(|e| anyhow::anyhow!("{e}"))?, shoebox_search::models::CLIP_MODEL)
+    }
+    pub fn load(path: &Path, tokenizer: tokenizers::Tokenizer, model: ModelId) -> Result<Self> {
+        Ok(Self { session: std::sync::Mutex::new(session_from(path)?), tokenizer, model })
+    }
+}
+
+impl TextEncoder for ClipText {
+    fn model(&self) -> ModelId { self.model }
+    fn dims(&self) -> usize { DIMS }
+    fn encode_text(&self, text: &str) -> Result<Vec<f32>, EncodeError> {
+        let mut ids: Vec<i64> = self.tokenizer.encode(text, true).map_err(|e| err(e.to_string()))?.get_ids().iter().map(|i| *i as i64).collect();
+        ids.truncate(64); ids.resize(64, 0);
+        let mut v = run(&self.session, ort::inputs! { "input_ids" => ort::value::Tensor::from_array(([1, 64], ids)).map_err(err)? }, "pooler_output")?;
+        normalize(&mut v);
+        Ok(v)
+    }
+}
+
+pub struct ClipImage { session: std::sync::Mutex<Session>, model: ModelId }
+
+impl ClipImage {
+    pub fn load(path: &Path, model: ModelId) -> Result<Self> { Ok(Self { session: std::sync::Mutex::new(session_from(path)?), model }) }
+    pub fn from_bytes(bytes: &[u8], model: ModelId) -> Result<Self> { Ok(Self { session: std::sync::Mutex::new(session(bytes)?), model }) }
+}
+
+impl ImageEncoder for ClipImage {
+    fn model(&self) -> ModelId { self.model }
+    fn dims(&self) -> usize { DIMS }
+    fn encode_image(&self, image: &Rgb) -> Result<Vec<f32>, EncodeError> {
+        let s = SIZE as usize;
+        let input = crate::clip::preprocess(image)?;
+        let mut v = run(&self.session, ort::inputs! { "pixel_values" => ort::value::Tensor::from_array(([1, 3, s, s], input)).map_err(err)? }, "pooler_output")?;
+        normalize(&mut v);
+        Ok(v)
+    }
+}
+
+pub struct YuNet { session: std::sync::Mutex<Session> }
+
+impl YuNet {
+    pub fn load(path: &Path) -> Result<Self> { Ok(Self { session: std::sync::Mutex::new(session_from(path)?) }) }
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> { Ok(Self { session: std::sync::Mutex::new(session(bytes)?) }) }
+}
+
+impl FaceDetector for YuNet {
+    fn detect(&self, image: &Rgb) -> Result<Vec<Detection>, EncodeError> {
+        let s = 640usize;
+        // Letterbox to 640x640, BGR (as the tract version does).
+        let img = image::RgbImage::from_raw(image.width, image.height, image.data.clone()).ok_or_else(|| err("image buffer does not match its size"))?;
+        let scale = 640f32 / image.width.max(image.height) as f32;
+        let (w, h) = (((image.width as f32 * scale).round() as u32).clamp(1, 640), ((image.height as f32 * scale).round() as u32).clamp(1, 640));
+        let small = image::imageops::resize(&img, w, h, image::imageops::FilterType::Triangle);
+        let mut input = vec![0f32; 3 * s * s];
+        for (x, y, p) in small.enumerate_pixels() {
+            let i = y as usize * s + x as usize;
+            input[i] = f32::from(p.0[2]); input[s * s + i] = f32::from(p.0[1]); input[2 * s * s + i] = f32::from(p.0[0]);
+        }
+        let mut guard = self.session.lock().unwrap();
+        let outputs = guard.run(ort::inputs! { "input" => ort::value::Tensor::from_array(([1, 3, s, s], input)).map_err(err)? }).map_err(err)?;
+        let mut faces = vec![];
+        for (k, stride) in [8u32, 16, 32].into_iter().enumerate() {
+            let cls = outputs[match k { 0 => "cls_8", 1 => "cls_16", _ => "cls_32" }].try_extract_tensor::<f32>().map_err(err)?;
+            let obj = outputs[match k { 0 => "obj_8", 1 => "obj_16", _ => "obj_32" }].try_extract_tensor::<f32>().map_err(err)?;
+            let bbox = outputs[match k { 0 => "bbox_8", 1 => "bbox_16", _ => "bbox_32" }].try_extract_tensor::<f32>().map_err(err)?;
+            let kps = outputs[match k { 0 => "kps_8", 1 => "kps_16", _ => "kps_32" }].try_extract_tensor::<f32>().map_err(err)?;
+            let (cls, obj, bbox, kps) = (cls.1, obj.1, bbox.1, kps.1);
+            let cols = 640 / stride;
+            let st = stride as f32;
+            for idx in 0..cls.len() {
+                let score = (cls[idx].clamp(0.0, 1.0) * obj[idx].clamp(0.0, 1.0)).sqrt();
+                if score < MIN_SCORE { continue; }
+                let (r, c) = ((idx as u32 / cols) as f32, (idx as u32 % cols) as f32);
+                let b = &bbox[idx * 4..idx * 4 + 4];
+                let (cx, cy) = ((c + b[0]) * st, (r + b[1]) * st);
+                let (bw, bh) = (b[2].exp() * st, b[3].exp() * st);
+                let kp = &kps[idx * 10..idx * 10 + 10];
+                let mut landmarks = [[0f32; 2]; 5];
+                for (j, l) in landmarks.iter_mut().enumerate() {
+                    *l = [(kp[2 * j] + c) * st / scale, (kp[2 * j + 1] + r) * st / scale];
+                }
+                faces.push(Detection {
+                    bbox: [(cx - bw / 2.0) / scale, (cy - bh / 2.0) / scale, (cx + bw / 2.0) / scale, (cy + bh / 2.0) / scale],
+                    landmarks, score,
+                });
+            }
+        }
+        Ok(nms(faces, 0.3))
+    }
+}
+
+pub struct AuraFace { session: std::sync::Mutex<Session> }
+
+impl AuraFace {
+    pub fn load(path: &Path) -> Result<Self> { Ok(Self { session: std::sync::Mutex::new(session_from(path)?) }) }
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> { Ok(Self { session: std::sync::Mutex::new(session(bytes)?) }) }
+}
+
+impl FaceEmbedder for AuraFace {
+    fn dims(&self) -> usize { 512 }
+    fn embed(&self, image: &Rgb, landmarks: &[[f32; 2]; 5]) -> Result<Vec<f32>, EncodeError> {
+        let face = warp(image, similarity(landmarks, &TEMPLATE), 112);
+        let n = 112 * 112;
+        let mut input = vec![0f32; 3 * n];
+        for (i, px) in face.data.as_chunks::<3>().0.iter().enumerate() {
+            for c in 0..3 { input[c * n + i] = f32::from(px[c]); }
+        }
+        let mut v = run(&self.session, ort::inputs! { "data" => ort::value::Tensor::from_array(([1, 3, 112, 112], input)).map_err(err)? }, "1333")?;
+        normalize(&mut v);
+        Ok(v)
+    }
+}

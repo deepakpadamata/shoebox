@@ -14,7 +14,7 @@ use shoebox_search::faces::FaceKey;
 use shoebox_search::people::{group, resolve, FaceIn, Snapshot, Who};
 use shoebox_search::shard::Rows;
 use std::collections::{BTreeMap, HashSet};
-use tracing::debug;
+use tracing::{debug, info};
 
 /// Library setting: the person who is "me" (16 bytes, S1-18).
 pub const ME_SETTING: &str = "people.me";
@@ -124,15 +124,26 @@ impl<L: LibraryStore> LibraryNode<L> {
                 }
             }
         }
-        let mut covers = Vec::with_capacity(best.len());
+        let groups = best.len();
+        let mut covers = Vec::with_capacity(groups);
         for (g, f) in best {
             let Some(rec) = self.store().photo(&f.photo).await? else {
                 continue;
             };
-            let hash = rec.preview.hash;
-            let Ok(bytes) = self.node().blobs().get(&hash).await else {
-                continue;
-            };
+            // Original first: previews are AVIF, which this build cannot decode, and the
+            // keeper holds the originals. Fall back to preview, then thumb.
+            let hashes = [&rec.original, &rec.preview, &rec.thumb]
+                .into_iter()
+                .filter(|r| !r.mime.starts_with("video/"))
+                .map(|r| r.hash);
+            let mut bytes = None;
+            for hash in hashes {
+                if let Ok(b) = self.node().blobs().get(&hash).await {
+                    bytes = Some(b);
+                    break;
+                }
+            }
+            let Some(bytes) = bytes else { continue };
             let rect = f.rect;
             let Ok(crop) = tokio::task::spawn_blocking(move || {
                 shoebox_media::face_crop(&bytes, rect, 192)
@@ -150,6 +161,7 @@ impl<L: LibraryStore> LibraryNode<L> {
                 covers.push((g, h));
             }
         }
+        info!("cut {} covers for {} groups", covers.len(), groups);
         snap.covers = covers;
         Ok(())
     }

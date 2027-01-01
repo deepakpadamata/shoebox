@@ -20,7 +20,7 @@ pub const GROUP_SIMILARITY: f32 = 0.45;
 pub const NEAREST_SIMILARITY: f32 = 0.5;
 /// Unnamed groups are shown once they hold this many faces.
 pub const MIN_GROUP: usize = 5;
-pub const SNAPSHOT_VERSION: u8 = 1;
+pub const SNAPSHOT_VERSION: u8 = 2;
 
 /// One face as the indexer recorded it.
 #[derive(Clone, Debug, PartialEq)]
@@ -51,6 +51,9 @@ pub struct Snapshot {
     pub faces: Vec<(PhotoId, FaceKey, u32)>,
     /// Each group's centroid, by group.
     pub centroids: Vec<(u32, Vec8)>,
+    /// A cached cover crop (192 px JPEG) per group, by group: the best face's square, cut at
+    /// regroup so screens fetch a blob instead of decoding and cropping on demand.
+    pub covers: Vec<(u32, shoebox_core::ids::Blake3Hash)>,
 }
 
 impl Snapshot {
@@ -62,6 +65,11 @@ impl Snapshot {
         postcard::from_bytes::<Snapshot>(bytes)
             .ok()
             .filter(|s| s.version == SNAPSHOT_VERSION)
+    }
+
+    /// The cached cover crop for `group`, if one was made at regroup.
+    pub fn cover(&self, group: u32) -> Option<&shoebox_core::ids::Blake3Hash> {
+        self.covers.iter().find(|(g, _)| *g == group).map(|(_, h)| h)
     }
 
     /// The group of a face found in `photo` at `rect` (by overlap with the grouped box).
@@ -220,6 +228,8 @@ pub fn group(
             .enumerate()
             .map(|(i, g)| (i as u32, Vec8::quantize(&g.centroid)))
             .collect(),
+        // Covers are cut by the regrouping device after grouping.
+        covers: vec![],
     }
 }
 

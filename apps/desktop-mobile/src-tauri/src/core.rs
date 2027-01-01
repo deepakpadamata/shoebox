@@ -294,6 +294,10 @@ pub struct AppCore {
     pub(crate) photo_source: Mutex<Option<Arc<dyn crate::photos_source::PhotoSource>>>,
     pub(crate) backup: tokio::sync::Mutex<crate::backup::BackupState>,
     pub(crate) backup_running: tokio::sync::Mutex<()>,
+    /// Cached People screen result, keyed by the people generation (bumped on edits) and the
+    /// grouping snapshot hash: recomputed only when faces regrouped or a person was edited.
+    pub(crate) people_cache: Mutex<Option<(u64, Option<[u8; 32]>, crate::types::PeopleList)>>,
+    pub(crate) people_generation: std::sync::atomic::AtomicU64,
     /// Which photo each blob belongs to, and the fetch queue's counts, for [`AppCore::transfers`].
     transfer_cache: tokio::sync::Mutex<TransferCache>,
     /// The running Google Photos import and how the last one ended.
@@ -447,6 +451,8 @@ impl AppCore {
             photo_source: Mutex::new(None),
             backup: tokio::sync::Mutex::new(backup_state),
             backup_running: tokio::sync::Mutex::new(()),
+            people_cache: Mutex::new(None),
+            people_generation: std::sync::atomic::AtomicU64::new(0),
             transfer_cache: tokio::sync::Mutex::new(TransferCache::default()),
             archive_import: Mutex::new(ArchiveRun::default()),
             free_up: Mutex::new(FreeUpRun::default()),

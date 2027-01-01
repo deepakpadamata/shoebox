@@ -36,6 +36,14 @@ pub async fn serve(
     kind: &str,
     range: Option<(u64, Option<u64>)>,
 ) -> Result<Option<BlobBytes>> {
+    if kind == "cover" {
+        // A cached cover crop, addressed by its blob hash rather than a photo id.
+        let hash = hex::decode(id.trim())
+            .ok()
+            .and_then(|b| b.try_into().ok().map(Blake3Hash))
+            .ok_or_else(|| anyhow!("not a cover hash"))?;
+        return read_blob(core, &hash, "image/jpeg", range).await;
+    }
     if let Some(rect) = kind.strip_prefix("face:") {
         return face(core, id, rect).await;
     }

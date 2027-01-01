@@ -228,6 +228,9 @@ ts_type! {
         pub name: Option<String>,
         /// An unnamed group, when no person.
         pub group: Option<u32>,
+        /// A cached cover crop (hex of its blob hash), when regroup cut one for this face's
+        /// group: screens fetch it directly instead of decoding and cropping on demand.
+        pub cover: Option<String>,
     }
 }
 

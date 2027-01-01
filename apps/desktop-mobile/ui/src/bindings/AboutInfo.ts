@@ -3,7 +3,7 @@
 /**
  * Settings → About.
  */
-export type AboutInfo = { version: string, 
+export type AboutInfo = { build_id: string, version: string, 
 /**
  * The commit this build comes from (`unknown` outside a git checkout).
  */

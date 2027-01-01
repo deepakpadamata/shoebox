@@ -4,7 +4,8 @@
   import { blobUrl, type BlobKind, type FaceOut } from '../lib/api';
 
   let { face, size = 96, round = true }: { face: FaceOut; size?: number; round?: boolean } = $props();
-  const src = $derived(blobUrl(face.photo, `face:${face.rect.map((v) => v.toFixed(4)).join(',')}` as BlobKind));
+  // A cached cover crop from regroup, when one exists; otherwise cut on demand from the photo.
+  const src = $derived(face.cover ? blobUrl(face.cover, 'cover' as BlobKind) : blobUrl(face.photo, `face:${face.rect.map((v) => v.toFixed(4)).join(',')}` as BlobKind));
   const fallback = $derived(blobUrl(face.photo, 'thumb' as BlobKind));
   let shown = $state(0);
   $effect(() => { shown = 0; });

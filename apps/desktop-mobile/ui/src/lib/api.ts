@@ -60,7 +60,7 @@ export type {
   LibraryCounts, PageCursor, PairStart, PhotoDetail, PhotoPage, PhotoSummary, Profile, FaceOut, PeopleList, PersonCard, SearchChip, SearchIndexer, SearchPage, SearchStatus, SearchSuggestion, Settings, TransferItem, Transfers, WebLinkCheck, WebLinkInfo, WebLinksInfo,
 };
 
-export type BlobKind = 'thumb' | 'preview' | 'original' | 'poster' | 'motion';
+export type BlobKind = 'thumb' | 'preview' | 'original' | 'poster' | 'motion' | 'cover';
 
 const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 

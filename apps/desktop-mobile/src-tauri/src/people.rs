@@ -56,6 +56,7 @@ impl AppCore {
                 Who::Group(g) => Some(*g),
                 _ => None,
             },
+            cover: v.cover_for(f).map(|h| hex::encode(h.0)),
         })
     }
 
@@ -70,6 +71,16 @@ impl AppCore {
                 groups: vec![],
                 hidden: vec![],
             });
+        }
+        // Recompute only when the snapshot changed (faces regrouped) or a person was edited.
+        let key = (
+            self.people_generation.load(std::sync::atomic::Ordering::Relaxed),
+            ln.snapshot_hash().await?.map(|h| h.0),
+        );
+        if let Some((gen, hash, list)) = self.people_cache.lock().unwrap().as_ref() {
+            if *gen == key.0 && *hash == key.1 {
+                return Ok(list.clone());
+            }
         }
         let v = self.view().await?;
         let me = v.me.map(|m| canonical(m, &v.persons));
@@ -113,12 +124,14 @@ impl AppCore {
         people.retain(|p| !p.hidden);
         people.sort_by(|a, b| b.count.cmp(&a.count).then(a.name.cmp(&b.name)));
         groups.sort_by_key(|g| std::cmp::Reverse(g.count));
-        Ok(PeopleList {
+        let list = PeopleList {
             on,
             people,
             groups,
             hidden,
-        })
+        };
+        *self.people_cache.lock().unwrap() = Some((key.0, key.1, list.clone()));
+        Ok(list)
     }
 
     fn who_of(id: &str) -> Result<Who> {
@@ -170,6 +183,7 @@ impl AppCore {
                         },
                     )
                     .await?;
+                self.people_generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 Ok(hex::encode(p.0))
             }
             Who::Group(g) => {
@@ -198,6 +212,7 @@ impl AppCore {
                             .await?;
                     }
                 }
+                self.people_generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 Ok(hex::encode(p.0))
             }
             Who::Unknown => bail!("nobody to name"),
@@ -276,6 +291,7 @@ impl AppCore {
             }
             _ => bail!("merge needs a person or group on each side"),
         }
+        self.people_generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Ok(())
     }
 
@@ -326,6 +342,7 @@ impl AppCore {
             }
             Who::Unknown => bail!("not a person"),
         }
+        self.people_generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Ok(())
     }
 
@@ -336,6 +353,7 @@ impl AppCore {
             bail!("not a person")
         };
         ln.store().put_setting(ME_SETTING, p.0.to_vec()).await?;
+        self.people_generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         Ok(())
     }
 
@@ -393,6 +411,7 @@ impl AppCore {
     pub async fn set_people(&self, on: bool) -> Result<()> {
         let ln = self.ln().await?;
         ln.set_people(on).await?;
+        self.people_generation.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.remove_unused_models(&ln).await;
         Ok(())
     }

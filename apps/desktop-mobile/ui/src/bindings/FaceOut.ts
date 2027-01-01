@@ -11,4 +11,9 @@ width: number, height: number, person: string | null, name: string | null,
 /**
  * An unnamed group, when no person.
  */
-group: number | null, };
+group: number | null, 
+/**
+ * A cached cover crop (hex of its blob hash), when regroup cut one for this face's
+ * group: screens fetch it directly instead of decoding and cropping on demand.
+ */
+cover: string | null, };

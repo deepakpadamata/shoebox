@@ -29,6 +29,18 @@ pub struct PeopleView {
     /// Person records, by id.
     pub persons: BTreeMap<PersonId, Person>,
     pub me: Option<PersonId>,
+    /// The grouping snapshot, when one has been published.
+    pub snapshot: Option<shoebox_search::people::Snapshot>,
+}
+
+impl PeopleView {
+    /// The cached cover crop for a face's group, if regroup cut one for it.
+    pub fn cover_for(&self, face: &FaceIn) -> Option<shoebox_core::ids::Blake3Hash> {
+        self.snapshot
+            .as_ref()
+            .and_then(|s| s.group_of(&face.photo, face.rect))
+            .and_then(|g| self.snapshot.as_ref().and_then(|s| s.cover(g).copied()))
+    }
 }
 
 impl PeopleView {
@@ -91,6 +103,57 @@ impl<L: LibraryStore> LibraryNode<L> {
         Ok(Snapshot::decode(&self.node().blobs().get(&hash).await?))
     }
 
+    /// The hash of the published grouping snapshot, if one has been published.
+    pub async fn snapshot_hash(&self) -> Result<Option<shoebox_core::ids::Blake3Hash>> {
+        self.people_snapshot_blob().await
+    }
+
+    /// Cut a cover crop (192 px) for each group's best face and record it in the snapshot, so
+    /// screens fetch a blob instead of decoding and cropping on demand.
+    async fn make_covers(
+        &self,
+        faces: &[FaceIn],
+        snap: &mut Snapshot,
+    ) -> Result<()> {
+        // The highest-quality face in each group.
+        let mut best: BTreeMap<u32, &FaceIn> = BTreeMap::new();
+        for f in faces {
+            if let Some(g) = snap.group_of(&f.photo, f.rect) {
+                if best.get(&g).is_none_or(|b| f.quality > b.quality) {
+                    best.insert(g, f);
+                }
+            }
+        }
+        let mut covers = Vec::with_capacity(best.len());
+        for (g, f) in best {
+            let Some(rec) = self.store().photo(&f.photo).await? else {
+                continue;
+            };
+            let hash = rec.preview.hash;
+            let Ok(bytes) = self.node().blobs().get(&hash).await else {
+                continue;
+            };
+            let rect = f.rect;
+            let Ok(crop) = tokio::task::spawn_blocking(move || {
+                shoebox_media::face_crop(&bytes, rect, 192)
+            })
+            .await?
+            else {
+                continue;
+            };
+            if let Ok(h) = self
+                .node()
+                .blobs()
+                .add_bytes(crop.bytes, Protection::Index)
+                .await
+            {
+                covers.push((g, h));
+            }
+        }
+        snap.covers = covers;
+        Ok(())
+    }
+
     /// The device that groups faces: the indexer with the lowest device id among those that find
     /// faces with `model` (the same answer on every device). Always-on indexers come first; with
     /// none, a phone on its own does it ([`share_candidates`]).
@@ -132,9 +195,12 @@ impl<L: LibraryStore> LibraryNode<L> {
             .into_iter()
             .map(|p| (p.id, p))
             .collect();
-        let snap =
-            tokio::task::spawn_blocking(move || group(&faces, &labels, &persons, Some(model)))
-                .await?;
+        let grouped = faces.clone();
+        let mut snap = tokio::task::spawn_blocking(move || {
+            group(&grouped, &labels, &persons, Some(model))
+        })
+        .await?;
+        self.make_covers(&faces, &mut snap).await?;
         let bytes = snap.encode();
         let size = bytes.len() as u64;
         let hash = self
@@ -178,6 +244,7 @@ impl<L: LibraryStore> LibraryNode<L> {
             faces: faces.into_iter().zip(who).collect(),
             persons,
             me,
+            snapshot: snap,
         })
     }
 

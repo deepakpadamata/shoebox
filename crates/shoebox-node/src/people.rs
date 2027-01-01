@@ -178,9 +178,10 @@ impl<L: LibraryStore> LibraryNode<L> {
         let old = self.snapshot().await?;
         // A new face model starts again: the old snapshot's face count says nothing about
         // how many faces the new model finds, so a model change always regroups.
+        // A snapshot without covers (pre-v2) is stale too: regroup once to cut them.
         let before = old
             .as_ref()
-            .filter(|s| s.model == Some(model))
+            .filter(|s| s.model == Some(model) && !s.covers.is_empty())
             .map_or(0, |s| s.faces.len());
         if faces.is_empty()
             || (!force && before > 0 && (faces.len() as f64) < before as f64 * REGROUP_GROWTH)

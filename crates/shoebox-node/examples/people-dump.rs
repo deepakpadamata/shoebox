@@ -39,7 +39,7 @@ async fn main() -> Result<()> {
     if let Some(h) = hash {
         if node.blobs().has(&h).await? {
             let snap = Snapshot::decode(&node.blobs().get(&h).await?);
-            println!("SNAPSHOT {:?}", snap.map(|s| (s.model == Some(model), s.faces.len(), s.centroids.len())));
+            println!("SNAPSHOT {:?}", snap.map(|s| (s.model == Some(model), s.faces.len(), s.centroids.len(), s.covers.len())));
         }
     }
     // Embedding sanity: cosine stats for first 200 faces (same photo vs random).

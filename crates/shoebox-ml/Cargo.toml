@@ -1,6 +1,6 @@
 [package]
 name = "shoebox-ml"
-description = "Search models on desktop, keeper and phone: the encoders behind shoebox-search's traits, run with tract (pure Rust, so it builds into the static keeper)."
+description = "Search models on desktop, keeper and phone: the encoders behind shoebox-search's traits, run with ONNX Runtime."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

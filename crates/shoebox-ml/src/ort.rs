@@ -1,7 +1,7 @@
 //! ONNX Runtime backend: same encoders, hardware execution providers.
 //!
 //! Apple: CoreML EP (Neural Engine). Android: NNAPI EP (NPU) with XNNPACK
-//! fallback. Windows/Linux: CUDA EP. PP-OCR stays on tract (Apple uses Vision).
+//! fallback. Windows/Linux: CUDA EP. PP-OCR on ONNX Runtime too.
 
 use anyhow::{Context, Result};
 use ort::ep::{CoreML, CUDA, NNAPI};

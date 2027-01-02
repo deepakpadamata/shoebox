@@ -19,6 +19,5 @@ dist/
 keystore.properties
 /apps/desktop-mobile/src-tauri/gen/apple/assets/
 site/.wrangler/
-gallagher-visual/
 face-eval-visual/
 face-eval-lfw.html

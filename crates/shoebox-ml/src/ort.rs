@@ -54,7 +54,15 @@ fn err(e: impl std::fmt::Display) -> EncodeError { EncodeError(e.to_string()) }
 fn providers() -> Vec<ort::ep::ExecutionProviderDispatch> {
     let mut eps: Vec<ort::ep::ExecutionProviderDispatch> = vec![];
     #[cfg(any(target_os = "macos", target_os = "ios"))]
-    eps.push(CoreML::default().with_compute_units(ComputeUnits::All).build());
+    // SHOEBOX_COREML_UNITS=cpu|gpu|ane|all (default all) — profiling knob to
+    // measure what the Neural Engine actually buys over CPU-only.
+    let units = match std::env::var("SHOEBOX_COREML_UNITS").as_deref() {
+        Ok("cpu") => ComputeUnits::CPUOnly,
+        Ok("gpu") => ComputeUnits::CPUAndGPU,
+        Ok("ane") => ComputeUnits::CPUAndNeuralEngine,
+        _ => ComputeUnits::All,
+    };
+    eps.push(CoreML::default().with_compute_units(units).build());
     #[cfg(target_os = "android")]
     eps.push(NNAPI::default().build());
     #[cfg(any(target_os = "windows", all(target_os = "linux", target_env = "gnu")))]

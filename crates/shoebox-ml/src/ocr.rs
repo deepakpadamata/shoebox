@@ -138,11 +138,14 @@ impl PpOcr {
 
     /// Text regions of an upright photo, in reading order.
     fn detect(&self, img: &RgbImage) -> Result<Vec<Quad>> {
+        let timing = std::env::var_os("SHOEBOX_ML_TIMING").is_some();
+        let t_all = std::time::Instant::now();
         let (ow, oh) = (img.width() as f32, img.height() as f32);
         let ratio = DET_LONG / ow.max(oh);
         let round32 = |v: f32| (((v * ratio) / 32.0).round() as usize).max(1) * 32;
         let (h, w) = (round32(oh), round32(ow));
-        let small = image::imageops::resize(img, w as u32, h as u32, FilterType::Triangle);
+        let small = crate::ort::resize_parallel(img, w as u32, h as u32, 1.0, crate::ort::triangle_kernel);
+        let t_resize = t_all.elapsed();
         // PaddleOCR decodes with OpenCV (BGR) and applies the mean and std in that order.
         let (mean, std) = ([0.485f32, 0.456, 0.406], [0.229f32, 0.224, 0.225]);
         let mut input = vec![0f32; 3 * h * w];
@@ -152,6 +155,7 @@ impl PpOcr {
                 input[c * h * w + i] = (f32::from(p.0[src]) / 255.0 - mean[c]) / std[c];
             }
         }
+        let t_tensor = t_all.elapsed();
         let prob: Vec<f32> = {
             let plan = self.det_plan(h, w)?;
             let mut guard = plan.lock().unwrap();
@@ -159,6 +163,7 @@ impl PpOcr {
             let (_, prob) = outputs["fetch_name_0"].try_extract_tensor::<f32>().map_err(err)?;
             prob.to_vec()
         };
+        let t_run = t_all.elapsed() - t_tensor;
         if prob.len() != h * w {
             bail!("the detector answered {} values for {h}x{w}", prob.len());
         }
@@ -184,11 +189,25 @@ impl PpOcr {
                 }
             }
         }
+        if timing {
+            eprintln!(
+                "ocr-det {}x{}->{w}x{h}: resize {:.1} ms, tensor {:.1} ms, run {:.1} ms, postprocess {:.1} ms, {} quads",
+                img.width(),
+                img.height(),
+                t_resize.as_secs_f64() * 1000.0,
+                (t_tensor - t_resize).as_secs_f64() * 1000.0,
+                t_run.as_secs_f64() * 1000.0,
+                (t_all.elapsed() - t_tensor - t_run).as_secs_f64() * 1000.0,
+                quads.len()
+            );
+        }
         Ok(quads)
     }
 
     /// The text in one region and the mean score of its characters.
     fn recognise(&self, img: &RgbImage, q: &Quad) -> Result<(String, f32)> {
+        let timing = std::env::var_os("SHOEBOX_ML_TIMING").is_some();
+        let t_all = std::time::Instant::now();
         let mut crop = q.crop(img);
         if crop.height() as f32 / crop.width() as f32 >= VERTICAL {
             crop = image::imageops::rotate270(&crop);
@@ -205,6 +224,7 @@ impl PpOcr {
                 input[c * REC_H * w + i] = (f32::from(p.0[src]) / 255.0 - 0.5) / 0.5;
             }
         }
+        let t_pre = t_all.elapsed();
         let (shape, flat): (Vec<usize>, Vec<f32>) = {
             let plan = self.rec_plan(w)?;
             let mut guard = plan.lock().unwrap();
@@ -212,6 +232,7 @@ impl PpOcr {
             let (shape, flat) = outputs["fetch_name_0"].try_extract_tensor::<f32>().map_err(err)?;
             (shape.iter().map(|&d| d as usize).collect(), flat.to_vec())
         };
+        let t_run = t_all.elapsed() - t_pre;
         if shape.len() != 3 {
             bail!("the recogniser answered a tensor of shape {shape:?}");
         }
@@ -235,6 +256,14 @@ impl PpOcr {
             }
             last = best;
         }
+        if timing {
+            eprintln!(
+                "ocr-rec {w}px: preprocess {:.1} ms, run {:.1} ms, decode {:.1} ms",
+                t_pre.as_secs_f64() * 1000.0,
+                t_run.as_secs_f64() * 1000.0,
+                (t_all.elapsed() - t_pre - t_run).as_secs_f64() * 1000.0
+            );
+        }
         Ok((text, if n == 0 { 0.0 } else { score / n as f32 }))
     }
 
@@ -254,8 +283,19 @@ impl PpOcr {
 
 impl Ocr for PpOcr {
     fn read_text(&self, bytes: &[u8]) -> Result<String, EncodeError> {
+        let timing = std::env::var_os("SHOEBOX_ML_TIMING").is_some();
+        let t_all = std::time::Instant::now();
         let img = shoebox_media::decode_upright(bytes, MAX_EDGE).map_err(err)?;
+        let t_decode = t_all.elapsed();
         let lines = self.read_image(&img.to_rgb8()).map_err(err)?;
+        if timing {
+            eprintln!(
+                "ocr total: decode_upright {:.1} ms, read_image {:.1} ms, {} lines",
+                t_decode.as_secs_f64() * 1000.0,
+                (t_all.elapsed() - t_decode).as_secs_f64() * 1000.0,
+                lines.len()
+            );
+        }
         Ok(lines.join("\n"))
     }
 

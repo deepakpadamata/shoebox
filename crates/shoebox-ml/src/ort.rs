@@ -33,7 +33,7 @@ pub fn preprocess(image: &Rgb) -> Result<Vec<f32>, EncodeError> {
         ((image.width as f32 * scale).round() as u32).max(SIZE),
         ((image.height as f32 * scale).round() as u32).max(SIZE),
     );
-    let resized = image::imageops::resize(&img, w, h, image::imageops::FilterType::CatmullRom);
+    let resized = resize_parallel(&img, w, h, 2.0, catmullrom_kernel);
     let (x0, y0) = ((w - SIZE) / 2, (h - SIZE) / 2);
     let s = SIZE as usize;
     let mut out = vec![0f32; 3 * s * s];
@@ -115,6 +115,32 @@ mod tests {
         let img = ImageBuffer::from_raw(w, h, data).unwrap();
         let reference: ImageBuffer<Rgb<u8>, Vec<u8>> = image::imageops::resize(&img, 200, 150, image::imageops::FilterType::Triangle);
         let ours = resize_triangle_parallel(&ImageBuffer::from_raw(w, h, img.as_raw().as_slice()).unwrap(), 200, 150);
+        let max_diff = reference
+            .as_raw()
+            .iter()
+            .zip(ours.as_raw())
+            .map(|(a, b)| (*a as i16 - *b as i16).unsigned_abs())
+            .max()
+            .unwrap();
+        assert!(max_diff <= 2, "max channel diff {max_diff}");
+    }
+
+    #[test]
+    fn parallel_catmullrom_resize_matches_image_crate() {
+        let (w, h) = (1200u32, 900u32);
+        let data: Vec<u8> = (0..w * h * 3)
+            .map(|i| ((i * 37 + (i / 3) * 11) % 256) as u8)
+            .collect();
+        let img = ImageBuffer::from_raw(w, h, data).unwrap();
+        let reference: ImageBuffer<Rgb<u8>, Vec<u8>> =
+            image::imageops::resize(&img, 200, 150, image::imageops::FilterType::CatmullRom);
+        let ours = super::resize_parallel(
+            &ImageBuffer::from_raw(w, h, img.as_raw().as_slice()).unwrap(),
+            200,
+            150,
+            2.0,
+            super::catmullrom_kernel,
+        );
         let max_diff = reference
             .as_raw()
             .iter()
@@ -264,10 +290,23 @@ impl ImageEncoder for ClipImage {
     fn model(&self) -> ModelId { self.model }
     fn dims(&self) -> usize { DIMS }
     fn encode_image(&self, image: &Rgb) -> Result<Vec<f32>, EncodeError> {
+        let timing = std::env::var_os("SHOEBOX_ML_TIMING").is_some();
+        let t_all = std::time::Instant::now();
         let s = SIZE as usize;
         let input = preprocess(image)?;
+        let t_pre = t_all.elapsed();
         let mut v = run(&self.pool, ort::inputs! { "pixel_values" => ort::value::Tensor::from_array(([1, 3, s, s], input)).map_err(err)? }, "pooler_output")?;
+        let t_run = t_all.elapsed() - t_pre;
         normalize(&mut v);
+        if timing {
+            eprintln!(
+                "clip {}x{}: preprocess {:.1} ms, run {:.1} ms",
+                image.width,
+                image.height,
+                t_pre.as_secs_f64() * 1000.0,
+                t_run.as_secs_f64() * 1000.0
+            );
+        }
         Ok(v)
     }
 }
@@ -280,21 +319,39 @@ impl YuNet {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> { Ok(Self { pool: SessionPool::from_bytes(bytes.to_vec(), 1)? }) }
 }
 
-/// Triangle (bilinear) resample weights for one axis, matching
-/// `image::imageops::resize(..., FilterType::Triangle)`: kernel
-/// `max(0, 1 - |x|)` scaled by the downscale factor, weights normalized.
-/// Returns per-output-coordinate `(first_source_index, weights)`.
-fn triangle_weights(src: u32, dst: u32) -> Vec<(u32, Vec<f32>)> {
+pub(crate) fn triangle_kernel(x: f32) -> f32 {
+    if x.abs() < 1.0 { 1.0 - x.abs() } else { 0.0 }
+}
+
+/// Catmull-Rom cubic spline (Mitchell & Netravali, b=0, c=0.5), as in
+/// `image::imageops::FilterType::CatmullRom`.
+fn catmullrom_kernel(x: f32) -> f32 {
+    let a = x.abs();
+    let k = if a < 1.0 {
+        9.0 * a.powi(3) - 15.0 * a.powi(2) + 6.0
+    } else if a < 2.0 {
+        -3.0 * a.powi(3) + 15.0 * a.powi(2) - 24.0 * a + 12.0
+    } else {
+        0.0
+    };
+    k / 6.0
+}
+
+/// Resample weights for one axis, matching `image::imageops::resize` with
+/// the given kernel: the kernel scaled by the downscale factor, weights
+/// normalized. Returns per-output-coordinate `(first_source_index, weights)`.
+fn filter_weights(src: u32, dst: u32, support: f32, kernel: fn(f32) -> f32) -> Vec<(u32, Vec<f32>)> {
     let ratio = src as f32 / dst as f32;
     let sratio = ratio.max(1.0);
+    let src_support = support * sratio;
     (0..dst)
         .map(|d| {
             let mut inputx = (d as f32 + 0.5) * ratio;
-            let left = ((inputx - sratio).floor() as i64).clamp(0, src as i64 - 1) as u32;
-            let right = ((inputx + sratio).ceil() as i64).clamp(left as i64 + 1, src as i64) as u32;
+            let left = ((inputx - src_support).floor() as i64).clamp(0, src as i64 - 1) as u32;
+            let right = ((inputx + src_support).ceil() as i64).clamp(left as i64 + 1, src as i64) as u32;
             inputx -= 0.5;
             let mut ws: Vec<f32> = (left..right)
-                .map(|i| (1.0 - ((i as f32 - inputx) / sratio).abs()).max(0.0))
+                .map(|i| kernel((i as f32 - inputx) / sratio))
                 .collect();
             let sum: f32 = ws.iter().sum();
             for w in &mut ws {
@@ -313,8 +370,7 @@ fn resize_threads(work: u64) -> usize {
 }
 
 /// Vertical pass: u8 RGB (w x h) -> f32 RGB (w x h_out), parallel over rows.
-fn resample_vertical_u8(src: &[u8], w: u32, h: u32, h_out: u32) -> Vec<f32> {
-    let weights = triangle_weights(h, h_out);
+fn resample_vertical_u8(src: &[u8], w: u32, h: u32, h_out: u32, weights: Vec<(u32, Vec<f32>)>) -> Vec<f32> {
     let mut out = vec![0f32; w as usize * h_out as usize * 3];
     let row_len = w as usize * 3;
     let threads = resize_threads(w as u64 * h_out as u64);
@@ -343,8 +399,7 @@ fn resample_vertical_u8(src: &[u8], w: u32, h: u32, h_out: u32) -> Vec<f32> {
 }
 
 /// Horizontal pass: f32 RGB (w x h) -> u8 RGB (w_out x h), parallel over rows.
-fn resample_horizontal_f32(src: &[f32], w: u32, h: u32, w_out: u32) -> Vec<u8> {
-    let weights = triangle_weights(w, w_out);
+fn resample_horizontal_f32(src: &[f32], w: u32, h: u32, w_out: u32, weights: Vec<(u32, Vec<f32>)>) -> Vec<u8> {
     let mut out = vec![0u8; w_out as usize * h as usize * 3];
     let row_len = w_out as usize * 3;
     let threads = resize_threads(w_out as u64 * h as u64);
@@ -376,20 +431,37 @@ fn resample_horizontal_f32(src: &[f32], w: u32, h: u32, w_out: u32) -> Vec<u8> {
     out
 }
 
-/// Triangle resize, parallel over rows. The single-threaded `image` version
-/// costs ~54 ms on a 4000x3000 photo (support radius grows with the
-/// downscale factor); this keeps the same kernel and is ~6x faster.
+/// Parallel separable resize with the given kernel and support, matching
+/// `image::imageops::resize` for that filter. The single-threaded `image`
+/// version costs ~54 ms (Triangle) / ~100 ms (CatmullRom) on a 4000x3000
+/// photo; this keeps the same kernel and is ~6x faster.
+pub(crate) fn resize_parallel<C: std::ops::Deref<Target = [u8]>>(
+    img: &image::ImageBuffer<image::Rgb<u8>, C>,
+    w: u32,
+    h: u32,
+    support: f32,
+    kernel: fn(f32) -> f32,
+) -> image::ImageBuffer<image::Rgb<u8>, Vec<u8>> {
+    if img.width() == w && img.height() == h {
+        return image::ImageBuffer::from_raw(w, h, img.as_raw().to_vec()).unwrap();
+    }
+    let mid = resample_vertical_u8(
+        img.as_raw(),
+        img.width(),
+        img.height(),
+        h,
+        filter_weights(img.height(), h, support, kernel),
+    );
+    let out = resample_horizontal_f32(&mid, img.width(), h, w, filter_weights(img.width(), w, support, kernel));
+    image::ImageBuffer::from_raw(w, h, out).unwrap()
+}
+
 fn resize_triangle_parallel(
     img: &image::ImageBuffer<image::Rgb<u8>, &[u8]>,
     w: u32,
     h: u32,
 ) -> image::ImageBuffer<image::Rgb<u8>, Vec<u8>> {
-    if img.width() == w && img.height() == h {
-        return image::ImageBuffer::from_raw(w, h, img.as_raw().to_vec()).unwrap();
-    }
-    let mid = resample_vertical_u8(img.as_raw(), img.width(), img.height(), h);
-    let out = resample_horizontal_f32(&mid, img.width(), h, w);
-    image::ImageBuffer::from_raw(w, h, out).unwrap()
+    resize_parallel(img, w, h, 1.0, triangle_kernel)
 }
 
 impl FaceDetector for YuNet {

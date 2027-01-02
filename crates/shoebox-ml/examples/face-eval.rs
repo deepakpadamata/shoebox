@@ -28,20 +28,27 @@ fn hlc() -> Hlc {
     }
 }
 
-fn person(id: u8, name: &str) -> Person {
+fn person_id(n: usize) -> PersonId {
+    let mut b = [0u8; 16];
+    b[0] = (n & 0xff) as u8;
+    b[1] = ((n >> 8) & 0xff) as u8;
+    PersonId(b)
+}
+
+fn person(n: usize, name: &str) -> Person {
     Person {
-        id: PersonId([id; 16]),
+        id: person_id(n),
         name: Lww::new(name.into(), hlc()),
         hidden: Lww::new(false, hlc()),
         merged_into: Lww::new(None, hlc()),
     }
 }
 
-fn label(photo: shoebox_core::model::PhotoId, key: FaceKey, id: u8) -> FaceLabel {
+fn label(photo: shoebox_core::model::PhotoId, key: FaceKey, n: usize) -> FaceLabel {
     FaceLabel {
         photo,
         face: key.0,
-        is: Lww::new(Some(PersonId([id; 16])), hlc()),
+        is: Lww::new(Some(person_id(n)), hlc()),
         is_not: OrSet::new(),
     }
 }
@@ -88,6 +95,7 @@ fn main() -> anyhow::Result<()> {
                 Ok(i) => i.to_rgb8(),
                 Err(_) => continue,
             };
+            let (w, h) = (img.width() as f32, img.height() as f32);
             let rgb = Rgb {
                 width: img.width(),
                 height: img.height(),
@@ -99,7 +107,6 @@ fn main() -> anyhow::Result<()> {
             }
             let f = found.iter().max_by(|a, b| a.score.total_cmp(&b.score)).unwrap();
             let v = emb.embed(&rgb, &f.landmarks).map_err(|e| anyhow::anyhow!("{e}"))?;
-            let (w, h) = (img.width() as f32, img.height() as f32);
             let rect = [
                 f.bbox[0] / w,
                 f.bbox[1] / h,
@@ -208,18 +215,21 @@ fn main() -> anyhow::Result<()> {
     );
 
     // Naming: label the first two faces of each identity with >= 3 faces.
-    let mut ids: BTreeMap<String, u8> = BTreeMap::new();
+    let mut ids: BTreeMap<String, usize> = BTreeMap::new();
     let mut persons: BTreeMap<PersonId, Person> = BTreeMap::new();
     let mut labels: Vec<FaceLabel> = vec![];
     let mut seen: BTreeMap<String, usize> = BTreeMap::new();
     for (i, f) in faces.iter().enumerate() {
         let n = seen.entry(truth[i].clone()).or_default();
         if *n < 2 {
-            let id = *ids.entry(truth[i].clone()).or_insert_with(|| {
-                let id = ids.len() as u8 + 1;
-                persons.insert(PersonId([id; 16]), person(id, &truth[i]));
+            let id = if let Some(id) = ids.get(&truth[i]) {
+                *id
+            } else {
+                let id = ids.len() + 1;
+                ids.insert(truth[i].clone(), id);
+                persons.insert(person_id(id), person(id, &truth[i]));
                 id
-            });
+            };
             labels.push(label(f.photo, f.key(), id));
             *n += 1;
         }
@@ -243,5 +253,20 @@ fn main() -> anyhow::Result<()> {
         "naming (2 labelled faces/person): correct {correct} wrong {wrong} unnamed {unnamed} — named precision {:.3}",
         correct as f32 / (correct + wrong).max(1) as f32
     );
+    let mut shown = 0;
+    for (i, w) in who.iter().enumerate() {
+        if let Who::Person(p) = w {
+            if persons.get(p).is_none_or(|x| x.name.value != truth[i]) && shown < 10 {
+                println!(
+                    "  WRONG truth={} resolved={:?} labelled={} group={:?}",
+                    truth[i],
+                    persons.get(p).map(|x| x.name.value.clone()),
+                    labels.iter().any(|l| l.photo == faces[i].photo),
+                    snap2.group_of(&faces[i].photo, faces[i].rect)
+                );
+                shown += 1;
+            }
+        }
+    }
     Ok(())
 }

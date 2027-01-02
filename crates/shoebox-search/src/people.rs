@@ -15,7 +15,7 @@ use shoebox_core::model::{FaceLabel, ModelId, Person, PersonId, PhotoId};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Faces at least this similar to a group's frozen anchor join it.
-pub const GROUP_SIMILARITY: f32 = 0.55;
+pub const GROUP_SIMILARITY: f32 = 0.45;
 /// A face must beat the second-best group by this much to join (no forced guesses).
 pub const GROUP_MARGIN: f32 = 0.08;
 /// Two groups whose anchors are at least this similar may merge in the second pass.

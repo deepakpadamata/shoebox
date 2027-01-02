@@ -57,18 +57,21 @@ fn main() -> anyhow::Result<()> {
         })
         .collect();
     files.sort();
-    let (mut decode, mut detect, mut embed) = (Duration::ZERO, Duration::ZERO, Duration::ZERO);
+    let (mut decode, mut convert, mut detect, mut embed) = (Duration::ZERO, Duration::ZERO, Duration::ZERO, Duration::ZERO);
     let mut faces: Vec<FaceIn> = vec![];
     let mut crops: Vec<(PathBuf, [f32; 4])> = vec![];
     let mut photos_with_faces = 0usize;
     for path in &files {
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         let t = Instant::now();
-        let img = match image::open(path) {
-            Ok(i) => i.to_rgb8(),
+        let dyn_img = match image::open(path) {
+            Ok(i) => i,
             Err(_) => continue,
         };
         decode += t.elapsed();
+        let t = Instant::now();
+        let img = dyn_img.to_rgb8();
+        convert += t.elapsed();
         let (w, h) = (img.width() as f32, img.height() as f32);
         let rgb = Rgb { width: img.width(), height: img.height(), data: img.into_raw() };
         let t = Instant::now();
@@ -102,11 +105,12 @@ fn main() -> anyhow::Result<()> {
         faces.len()
     );
     println!(
-        "decode {:.1} ms/photo, detect {:.1} ms/photo, embed {:.1} ms/face, total {:.1} ms/photo",
+        "decode {:.1} ms/photo, to_rgb8 {:.1} ms/photo, detect {:.1} ms/photo, embed {:.1} ms/face, total {:.1} ms/photo",
         decode.as_secs_f64() * 1000.0 / n,
+        convert.as_secs_f64() * 1000.0 / n,
         detect.as_secs_f64() * 1000.0 / n,
         embed.as_secs_f64() * 1000.0 / faces.len().max(1) as f64,
-        (decode + detect + embed).as_secs_f64() * 1000.0 / n
+        (decode + convert + detect + embed).as_secs_f64() * 1000.0 / n
     );
     println!(
         "throughput: {:.1} photos/s, rss {} MB",

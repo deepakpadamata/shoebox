@@ -179,6 +179,65 @@ fn appearance_drift_stays_one_group() {
 }
 
 #[test]
+fn labelled_duplicates_do_not_crowd_out_other_ages() {
+    // Nine labelled near-duplicate adult faces (highest detector scores) plus
+    // one labelled baby face. The adult duplicates must not fill all 8
+    // exemplar slots: the baby face is a new appearance mode, so it becomes
+    // an exemplar and an unlabelled baby-like face joins the group.
+    let mut faces = Vec::new();
+    let mut labels = Vec::new();
+    for i in 0..9u32 {
+        let f = vec_face(10 + i, [1.0, 0.05 * i as f32, 0.0, 0.0], (250 - i * 4) as u8);
+        labels.push(label(f.photo, Some(1), &[]));
+        faces.push(f);
+    }
+    let baby = vec_face(20, [0.0, 1.0, 0.0, 0.0], 100);
+    labels.push(label(baby.photo, Some(1), &[]));
+    faces.push(baby.clone());
+    let baby_like = vec_face(21, [0.0, 1.0, 0.1, 0.0], 90);
+    faces.push(baby_like.clone());
+    let snap = group(&faces, &labels, &people(&[person(1, "Me", None)]), None);
+    assert_eq!(
+        snap.group_of(&faces[0].photo, faces[0].rect),
+        snap.group_of(&baby_like.photo, baby_like.rect),
+        "unlabelled baby-like face must join via the baby exemplar"
+    );
+}
+
+#[test]
+fn labelled_faces_take_precedence_over_unlabelled_exemplars() {
+    // Exactly 8 labelled faces: all are exemplars, even near-duplicates.
+    // An unlabelled face that joins the group must not claim a slot, so a
+    // face that is only similar to it (not to any labelled exemplar) stays
+    // in its own group.
+    let mut faces = Vec::new();
+    let mut labels = Vec::new();
+    for i in 0..8u32 {
+        let f = vec_face(10 + i, [1.0, 0.0, 0.05 * i as f32, 0.0], (250 - i * 4) as u8);
+        labels.push(label(f.photo, Some(1), &[]));
+        faces.push(f);
+    }
+    // Joins the group (0.57 to the seed) and is novel, but the 8 labelled
+    // exemplars already fill the slots.
+    let b = vec_face(30, [0.55, 0.8, 0.0, 0.0], 90);
+    faces.push(b.clone());
+    // Close to B (0.96) but not to any labelled exemplar (0.30).
+    let c = vec_face(31, [0.3, 0.95, 0.0, 0.0], 80);
+    faces.push(c.clone());
+    let snap = group(&faces, &labels, &people(&[person(1, "Me", None)]), None);
+    assert_eq!(
+        snap.group_of(&faces[0].photo, faces[0].rect),
+        snap.group_of(&b.photo, b.rect),
+        "B joins via the labelled exemplars"
+    );
+    assert_ne!(
+        snap.group_of(&faces[0].photo, faces[0].rect),
+        snap.group_of(&c.photo, c.rect),
+        "C must not join via B: B was not an exemplar"
+    );
+}
+
+#[test]
 fn one_label_does_not_name_a_group() {
     let faces: Vec<FaceIn> = (0..10).map(|i| face(0, i)).collect();
     let snap = group(&faces, &[], &BTreeMap::new(), None);

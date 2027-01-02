@@ -186,6 +186,20 @@ pub fn group(
     fn best_sim(exemplars: &[Vec<f32>], v: &[f32]) -> f32 {
         exemplars.iter().map(|e| dot(e, v)).fold(f32::MIN, f32::max)
     }
+    // How many faces are explicitly labelled as each person. Labelled faces
+    // always take precedence over unlabelled ones; only when a person has
+    // more than `MAX_EXEMPLARS` labelled faces do we pick the most novel
+    // exemplars among them instead of taking the first ones by score.
+    let mut labelled_total: HashMap<PersonId, usize> = HashMap::new();
+    for f in faces {
+        if let Some(l) = label(f) {
+            if let Some(p) = l.is.value.map(|p| canonical(p, persons)) {
+                if !l.is_not.contains(&p) {
+                    *labelled_total.entry(p).or_default() += 1;
+                }
+            }
+        }
+    }
     let mut groups: Vec<Group> = vec![];
     let mut person_group: HashMap<PersonId, usize> = HashMap::new();
     let mut assigned: Vec<(usize, usize)> = Vec::with_capacity(faces.len());
@@ -232,10 +246,17 @@ pub fn group(
         let gi = match target {
             Some(gi) => {
                 let g = &mut groups[gi];
-                // Labelled faces of the group's person are known-same: always an
-                // exemplar. Unlabelled faces become one only as a new appearance
-                // mode (novel to every exemplar), so near-duplicates don't chain.
-                let labelled = is.is_some_and(|p| g.people.is_empty() || g.people.contains(&p));
+                // Labelled faces take precedence: with at most `MAX_EXEMPLARS`
+                // labelled faces for the person, every one is an exemplar.
+                // Only when there are more labelled faces than slots do we
+                // pick the most novel among them (labelled faces are processed
+                // first, by score, so the first novel ones win). Unlabelled
+                // faces become exemplars only as a new appearance mode, so
+                // near-duplicates don't chain.
+                let labelled = is.is_some_and(|p| {
+                    (g.people.is_empty() || g.people.contains(&p))
+                        && labelled_total.get(&p).copied().unwrap_or(0) <= MAX_EXEMPLARS
+                });
                 if g.exemplars.len() < MAX_EXEMPLARS
                     && (labelled || best_sim(&g.exemplars, &f.embedding) < EXEMPLAR_NOVELTY)
                 {

@@ -14,12 +14,22 @@ use serde::{Deserialize, Serialize};
 use shoebox_core::model::{FaceLabel, ModelId, Person, PersonId, PhotoId};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-/// Faces at least this similar to a group's frozen anchor join it.
+/// Faces at least this similar to a group's best exemplar join it.
 pub const GROUP_SIMILARITY: f32 = 0.45;
 /// A face must beat the second-best group by this much to join (no forced guesses).
 pub const GROUP_MARGIN: f32 = 0.08;
-/// Two groups whose anchors are at least this similar may merge in the second pass.
+/// A joining face becomes a new exemplar only if it is below this similarity to
+/// every existing exemplar (a new appearance mode, e.g. the same person years
+/// later) — near-duplicates do not add exemplars.
+pub const EXEMPLAR_NOVELTY: f32 = 0.65;
+/// Cap on exemplars per group, so a group cannot become a chain of bridges.
+pub const MAX_EXEMPLARS: usize = 8;
+/// Two groups merge in the second pass when their best exemplar pair is at least
+/// this similar and at least two exemplar pairs support it.
 pub const GROUP_MERGE_SIMILARITY: f32 = 0.65;
+/// ...and their seed exemplars are at least this similar (guards against a
+/// single bridge face merging two different people).
+pub const GROUP_MERGE_SEED: f32 = 0.35;
 /// A face this close to a named person's centroid is taken to be them (rule 3).
 pub const NEAREST_SIMILARITY: f32 = 0.6;
 /// Rule 3 also requires this margin over the next-best person.
@@ -142,11 +152,12 @@ fn by_photo(labels: &[FaceLabel]) -> HashMap<PhotoId, Vec<&FaceLabel>> {
 
 /// Group faces: best quality first, each joins the most similar group above
 /// [`GROUP_SIMILARITY`] (and [`GROUP_MARGIN`] clear of the runner-up) or starts one.
-/// A group's anchor is its seed face and never moves for unlabelled faces, so groups
-/// cannot chain-drift into a generic "average face". Only faces explicitly labelled
-/// as the group's person may refine the anchor. Faces labelled as the same person
-/// are put together first, and a face is never put into a group holding a face
-/// labelled as someone it is not (or marked not-that-person).
+/// A group keeps up to [`MAX_EXEMPLARS`] exemplar faces: the seed plus faces that
+/// are a new appearance mode (below [`EXEMPLAR_NOVELTY`] to every exemplar), so
+/// the same person over years is one group without the centroid drifting into a
+/// generic "average face". Faces labelled as the same person are put together
+/// first, and a face is never put into a group holding a face labelled as
+/// someone it is not (or marked not-that-person).
 pub fn group(
     faces: &[FaceIn],
     labels: &[FaceLabel],
@@ -166,14 +177,14 @@ pub fn group(
             .then(faces[a].key().cmp(&faces[b].key()))
     });
     struct Group {
-        /// The seed face's embedding; frozen for unlabelled joins.
-        anchor: Vec<f32>,
-        /// Sum of explicitly labelled faces of this group's person (trusted only).
-        trusted_sum: Vec<f32>,
-        trusted: usize,
+        /// Exemplar embeddings; the first is the seed (kept as the centroid).
+        exemplars: Vec<Vec<f32>>,
         people: BTreeSet<PersonId>,
         /// People any member was marked "not" (hard wall for later joins).
         nots: BTreeSet<PersonId>,
+    }
+    fn best_sim(exemplars: &[Vec<f32>], v: &[f32]) -> f32 {
+        exemplars.iter().map(|e| dot(e, v)).fold(f32::MIN, f32::max)
     }
     let mut groups: Vec<Group> = vec![];
     let mut person_group: HashMap<PersonId, usize> = HashMap::new();
@@ -195,7 +206,7 @@ pub fn group(
             })
             .unwrap_or_default();
         // Explicit labels are ground truth: a labelled face joins its person's group
-        // whatever the embedding says, and refines that group's trusted anchor.
+        // whatever the embedding says.
         let forced = is.and_then(|p| person_group.get(&p).copied());
         let target = match forced {
             Some(g) => Some(g),
@@ -206,7 +217,7 @@ pub fn group(
                     .filter(|(_, g)| g.people.is_disjoint(&not))
                     .filter(|(_, g)| is.is_none_or(|p| g.people.is_empty() || g.people.contains(&p)))
                     .filter(|(_, g)| is.is_none_or(|p| !g.nots.contains(&p)))
-                    .map(|(gi, g)| (gi, dot(&g.anchor, &f.embedding)))
+                    .map(|(gi, g)| (gi, best_sim(&g.exemplars, &f.embedding)))
                     .filter(|(_, s)| *s >= GROUP_SIMILARITY)
                     .collect();
                 scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
@@ -221,26 +232,20 @@ pub fn group(
         let gi = match target {
             Some(gi) => {
                 let g = &mut groups[gi];
-                // Only an explicitly labelled face of the group's person moves the anchor.
-                if let Some(p) = is.filter(|p| g.people.is_empty() || g.people.contains(p)) {
-                    if g.trusted == 0 {
-                        g.trusted_sum = f.embedding.clone();
-                    } else {
-                        for (s, v) in g.trusted_sum.iter_mut().zip(&f.embedding) {
-                            *s += v;
-                        }
-                    }
-                    g.trusted += 1;
-                    g.anchor = normalized(g.trusted_sum.clone());
-                    let _ = p;
+                // Labelled faces of the group's person are known-same: always an
+                // exemplar. Unlabelled faces become one only as a new appearance
+                // mode (novel to every exemplar), so near-duplicates don't chain.
+                let labelled = is.is_some_and(|p| g.people.is_empty() || g.people.contains(&p));
+                if g.exemplars.len() < MAX_EXEMPLARS
+                    && (labelled || best_sim(&g.exemplars, &f.embedding) < EXEMPLAR_NOVELTY)
+                {
+                    g.exemplars.push(normalized(f.embedding.clone()));
                 }
                 gi
             }
             None => {
                 groups.push(Group {
-                    anchor: normalized(f.embedding.clone()),
-                    trusted_sum: vec![],
-                    trusted: 0,
+                    exemplars: vec![normalized(f.embedding.clone())],
                     people: BTreeSet::new(),
                     nots: BTreeSet::new(),
                 });
@@ -254,20 +259,34 @@ pub fn group(
         groups[gi].nots.extend(not.iter().copied());
         assigned.push((i, gi));
     }
-    // Second pass: merge whole groups whose anchors are very close and whose
-    // labels do not conflict. Anchors only — never chain through members.
+    // Second pass: merge whole groups when exemplar pairs support it (best pair
+    // very close, at least two supporting pairs, seeds not unrelated) and labels
+    // do not conflict. Never merge on a single bridge face.
     let mut remap: Vec<usize> = (0..groups.len()).collect();
     let mut merged_into: Vec<Option<usize>> = vec![None; groups.len()];
     let mut pairs: Vec<(f32, usize, usize)> = vec![];
     for a in 0..groups.len() {
         for b in (a + 1)..groups.len() {
-            let s = dot(&groups[a].anchor, &groups[b].anchor);
-            if s >= GROUP_MERGE_SIMILARITY
+            let mut best = f32::MIN;
+            let mut support = 0usize;
+            for ea in &groups[a].exemplars {
+                for eb in &groups[b].exemplars {
+                    let s = dot(ea, eb);
+                    best = best.max(s);
+                    if s >= GROUP_SIMILARITY {
+                        support += 1;
+                    }
+                }
+            }
+            let seed = dot(&groups[a].exemplars[0], &groups[b].exemplars[0]);
+            if best >= GROUP_MERGE_SIMILARITY
+                && support >= 2
+                && seed >= GROUP_MERGE_SEED
                 && groups[a].people.is_disjoint(&groups[b].people)
                 && groups[a].people.is_disjoint(&groups[b].nots)
                 && groups[b].people.is_disjoint(&groups[a].nots)
             {
-                pairs.push((s, a, b));
+                pairs.push((best, a, b));
             }
         }
     }
@@ -285,11 +304,11 @@ pub fn group(
         .collect();
     out.sort();
     out.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
-    // Centroids: one per surviving group, in group order.
+    // Centroids: one per surviving group (its seed exemplar), in group order.
     let mut centroids: Vec<(u32, Vec8)> = vec![];
     for (i, g) in groups.iter().enumerate() {
         if merged_into[i].is_none() {
-            centroids.push((i as u32, Vec8::quantize(&g.anchor)));
+            centroids.push((i as u32, Vec8::quantize(&g.exemplars[0])));
         }
     }
     Snapshot {

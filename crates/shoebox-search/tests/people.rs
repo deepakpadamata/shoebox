@@ -137,6 +137,63 @@ fn new_faces_go_to_the_nearest_named_person() {
     assert_eq!(who[10], Who::Person(PersonId([1; 16])));
 }
 
+fn vec_face(i: u32, v: [f32; 4], quality: u8) -> FaceIn {
+    let mut e = v.to_vec();
+    normalize(&mut e);
+    FaceIn {
+        photo: pid(i),
+        rect: [0.2, 0.2, 0.4, 0.5],
+        quality,
+        embedding: e,
+    }
+}
+
+#[test]
+fn chaining_does_not_collapse_a_group() {
+    // A and B are similar, B and C are similar, but A and C are not: with a
+    // moving centroid C would chain into A's group. Frozen anchors must not.
+    let a = vec_face(1, [1.0, 0.6, 0.0, 0.0], 200);
+    let b = vec_face(2, [0.8, 0.9, 0.3, 0.0], 150);
+    let c = vec_face(3, [0.0, 0.4, 1.0, 0.0], 100);
+    let snap = group(&[a.clone(), b, c.clone()], &[], &BTreeMap::new(), None);
+    assert_ne!(
+        snap.group_of(&a.photo, a.rect),
+        snap.group_of(&c.photo, c.rect),
+        "A and C must not share a group"
+    );
+}
+
+#[test]
+fn one_label_does_not_name_a_group() {
+    let faces: Vec<FaceIn> = (0..10).map(|i| face(0, i)).collect();
+    let snap = group(&faces, &[], &BTreeMap::new(), None);
+    let who = resolve(
+        &faces,
+        &[label(pid(0), Some(1), &[])],
+        &people(&[person(1, "Ana", None)]),
+        Some(&snap),
+    );
+    assert_eq!(who[0], Who::Person(PersonId([1; 16])), "the labelled face itself");
+    assert!(
+        matches!(who[1], Who::Group(_)),
+        "one label must not name the whole group: {who:?}"
+    );
+}
+
+#[test]
+fn two_labels_in_one_photo_do_not_name_a_group() {
+    let faces: Vec<FaceIn> = (0..10).map(|i| face(0, i)).collect();
+    let snap = group(&faces, &[], &BTreeMap::new(), None);
+    // Two faces in the same photo labelled Ana: still one photo of evidence.
+    let who = resolve(
+        &faces,
+        &[label(pid(0), Some(1), &[]), label(pid(0), Some(1), &[])],
+        &people(&[person(1, "Ana", None)]),
+        Some(&snap),
+    );
+    assert!(matches!(who[1], Who::Group(_)), "{who:?}");
+}
+
 #[test]
 fn merges_are_followed_and_cycles_end_at_the_lowest_id() {
     let p = people(&[

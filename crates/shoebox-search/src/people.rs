@@ -1,12 +1,12 @@
 //! People (S1-18): faces grouped by one device, named and corrected by people, and worked out
 //! on every device the same way (epic S1 §8).
 //!
-//! - [`group`]: clusters face embeddings (greedy leader clustering on cosine similarity, best
-//!   faces first), keeping faces people labelled as one person together. One device runs it and
-//!   publishes the result as a [`Snapshot`] blob.
-//! - [`resolve`]: on every device, who each face is: an explicit label, else its group's name
-//!   (the person most of the group's labelled faces belong to), else the nearest named person,
-//!   else unknown. "Not Ana" always wins over all three.
+//! - [`group`]: clusters face embeddings (frozen-anchor leader clustering on cosine
+//!   similarity, best faces first), keeping faces people labelled as one person together.
+//!   One device runs it and publishes the result as a [`Snapshot`] blob.
+//! - [`resolve`]: on every device, who each face is: an explicit label, else its group's
+//!   name (only when one person is labelled in ≥2 distinct photos and leads), else the
+//!   nearest named person (with a margin), else unknown. "Not Ana" always wins.
 
 use crate::faces::{iou, FaceKey};
 use crate::shard::Vec8;
@@ -14,10 +14,18 @@ use serde::{Deserialize, Serialize};
 use shoebox_core::model::{FaceLabel, ModelId, Person, PersonId, PhotoId};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-/// Faces at least this similar to a group's centroid join it.
-pub const GROUP_SIMILARITY: f32 = 0.45;
+/// Faces at least this similar to a group's frozen anchor join it.
+pub const GROUP_SIMILARITY: f32 = 0.55;
+/// A face must beat the second-best group by this much to join (no forced guesses).
+pub const GROUP_MARGIN: f32 = 0.08;
+/// Two groups whose anchors are at least this similar may merge in the second pass.
+pub const GROUP_MERGE_SIMILARITY: f32 = 0.65;
 /// A face this close to a named person's centroid is taken to be them (rule 3).
-pub const NEAREST_SIMILARITY: f32 = 0.5;
+pub const NEAREST_SIMILARITY: f32 = 0.6;
+/// Rule 3 also requires this margin over the next-best person.
+pub const NEAREST_MARGIN: f32 = 0.08;
+/// Distinct photos explicitly labelled as a person before a group may be named for them.
+pub const MIN_LABEL_PHOTOS: usize = 2;
 /// Unnamed groups are shown once they hold this many faces.
 pub const MIN_GROUP: usize = 5;
 pub const SNAPSHOT_VERSION: u8 = 2;
@@ -133,8 +141,12 @@ fn by_photo(labels: &[FaceLabel]) -> HashMap<PhotoId, Vec<&FaceLabel>> {
 }
 
 /// Group faces: best quality first, each joins the most similar group above
-/// [`GROUP_SIMILARITY`] or starts one. Faces labelled as the same person are put together
-/// first, and a face is never put into a group holding a face labelled as someone it is not.
+/// [`GROUP_SIMILARITY`] (and [`GROUP_MARGIN`] clear of the runner-up) or starts one.
+/// A group's anchor is its seed face and never moves for unlabelled faces, so groups
+/// cannot chain-drift into a generic "average face". Only faces explicitly labelled
+/// as the group's person may refine the anchor. Faces labelled as the same person
+/// are put together first, and a face is never put into a group holding a face
+/// labelled as someone it is not (or marked not-that-person).
 pub fn group(
     faces: &[FaceIn],
     labels: &[FaceLabel],
@@ -154,9 +166,14 @@ pub fn group(
             .then(faces[a].key().cmp(&faces[b].key()))
     });
     struct Group {
-        sum: Vec<f32>,
-        centroid: Vec<f32>,
+        /// The seed face's embedding; frozen for unlabelled joins.
+        anchor: Vec<f32>,
+        /// Sum of explicitly labelled faces of this group's person (trusted only).
+        trusted_sum: Vec<f32>,
+        trusted: usize,
         people: BTreeSet<PersonId>,
+        /// People any member was marked "not" (hard wall for later joins).
+        nots: BTreeSet<PersonId>,
     }
     let mut groups: Vec<Group> = vec![];
     let mut person_group: HashMap<PersonId, usize> = HashMap::new();
@@ -177,32 +194,55 @@ pub fn group(
                     .collect()
             })
             .unwrap_or_default();
-        let target = match is.and_then(|p| person_group.get(&p).copied()) {
+        // Explicit labels are ground truth: a labelled face joins its person's group
+        // whatever the embedding says, and refines that group's trusted anchor.
+        let forced = is.and_then(|p| person_group.get(&p).copied());
+        let target = match forced {
             Some(g) => Some(g),
-            None => groups
-                .iter()
-                .enumerate()
-                .filter(|(_, g)| g.people.is_disjoint(&not))
-                .filter(|(_, g)| is.is_none_or(|p| g.people.is_empty() || g.people.contains(&p)))
-                .map(|(gi, g)| (gi, dot(&g.centroid, &f.embedding)))
-                .filter(|(_, s)| *s >= GROUP_SIMILARITY)
-                .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)))
-                .map(|(gi, _)| gi),
+            None => {
+                let mut scored: Vec<(usize, f32)> = groups
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, g)| g.people.is_disjoint(&not))
+                    .filter(|(_, g)| is.is_none_or(|p| g.people.is_empty() || g.people.contains(&p)))
+                    .filter(|(_, g)| is.is_none_or(|p| !g.nots.contains(&p)))
+                    .map(|(gi, g)| (gi, dot(&g.anchor, &f.embedding)))
+                    .filter(|(_, s)| *s >= GROUP_SIMILARITY)
+                    .collect();
+                scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+                match scored.split_first() {
+                    Some(((gi, best), rest)) if rest.is_empty() || *best - rest[0].1 >= GROUP_MARGIN => {
+                        Some(*gi)
+                    }
+                    _ => None,
+                }
+            }
         };
         let gi = match target {
             Some(gi) => {
                 let g = &mut groups[gi];
-                for (s, v) in g.sum.iter_mut().zip(&f.embedding) {
-                    *s += v;
+                // Only an explicitly labelled face of the group's person moves the anchor.
+                if let Some(p) = is.filter(|p| g.people.is_empty() || g.people.contains(p)) {
+                    if g.trusted == 0 {
+                        g.trusted_sum = f.embedding.clone();
+                    } else {
+                        for (s, v) in g.trusted_sum.iter_mut().zip(&f.embedding) {
+                            *s += v;
+                        }
+                    }
+                    g.trusted += 1;
+                    g.anchor = normalized(g.trusted_sum.clone());
+                    let _ = p;
                 }
-                g.centroid = normalized(g.sum.clone());
                 gi
             }
             None => {
                 groups.push(Group {
-                    sum: f.embedding.clone(),
-                    centroid: normalized(f.embedding.clone()),
+                    anchor: normalized(f.embedding.clone()),
+                    trusted_sum: vec![],
+                    trusted: 0,
                     people: BTreeSet::new(),
+                    nots: BTreeSet::new(),
                 });
                 groups.len() - 1
             }
@@ -211,23 +251,52 @@ pub fn group(
             groups[gi].people.insert(p);
             person_group.entry(p).or_insert(gi);
         }
+        groups[gi].nots.extend(not.iter().copied());
         assigned.push((i, gi));
+    }
+    // Second pass: merge whole groups whose anchors are very close and whose
+    // labels do not conflict. Anchors only — never chain through members.
+    let mut remap: Vec<usize> = (0..groups.len()).collect();
+    let mut merged_into: Vec<Option<usize>> = vec![None; groups.len()];
+    let mut pairs: Vec<(f32, usize, usize)> = vec![];
+    for a in 0..groups.len() {
+        for b in (a + 1)..groups.len() {
+            let s = dot(&groups[a].anchor, &groups[b].anchor);
+            if s >= GROUP_MERGE_SIMILARITY
+                && groups[a].people.is_disjoint(&groups[b].people)
+                && groups[a].people.is_disjoint(&groups[b].nots)
+                && groups[b].people.is_disjoint(&groups[a].nots)
+            {
+                pairs.push((s, a, b));
+            }
+        }
+    }
+    pairs.sort_by(|x, y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)).then(x.2.cmp(&y.2)));
+    for (_, a, b) in pairs {
+        let (ra, rb) = (remap[a], remap[b]);
+        if ra != rb && merged_into[ra].is_none() && merged_into[rb].is_none() {
+            merged_into[rb] = Some(ra);
+            remap[b] = ra;
+        }
     }
     let mut out: Vec<(PhotoId, FaceKey, u32)> = assigned
         .into_iter()
-        .map(|(i, g)| (faces[i].photo, faces[i].key(), g as u32))
+        .map(|(i, g)| (faces[i].photo, faces[i].key(), remap[g] as u32))
         .collect();
     out.sort();
     out.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
+    // Centroids: one per surviving group, in group order.
+    let mut centroids: Vec<(u32, Vec8)> = vec![];
+    for (i, g) in groups.iter().enumerate() {
+        if merged_into[i].is_none() {
+            centroids.push((i as u32, Vec8::quantize(&g.anchor)));
+        }
+    }
     Snapshot {
         version: SNAPSHOT_VERSION,
         model,
         faces: out,
-        centroids: groups
-            .iter()
-            .enumerate()
-            .map(|(i, g)| (i as u32, Vec8::quantize(&g.centroid)))
-            .collect(),
+        centroids,
         // Covers are cut by the regrouping device after grouping.
         covers: vec![],
     }
@@ -269,14 +338,16 @@ pub fn resolve(
         (!not_of(f).contains(&p)).then_some(p)
     };
     let group_of = |f: &FaceIn| snapshot.and_then(|s| s.group_of(&f.photo, f.rect));
-    // Each group's name: the person most of its labelled faces are (ties: the lowest id).
-    let mut votes: BTreeMap<u32, BTreeMap<PersonId, usize>> = BTreeMap::new();
+    // Each group's name: only when one person is explicitly labelled in at least
+    // MIN_LABEL_PHOTOS distinct photos and leads the runner-up. One label is a
+    // suggestion, not a name for the whole group.
+    let mut votes: BTreeMap<u32, BTreeMap<PersonId, BTreeSet<PhotoId>>> = BTreeMap::new();
     // Each named person's centroid, from their labelled faces.
     let mut sums: BTreeMap<PersonId, Vec<f32>> = BTreeMap::new();
     for f in faces {
         if let Some(p) = explicit(f) {
             if let Some(g) = group_of(f) {
-                *votes.entry(g).or_default().entry(p).or_default() += 1;
+                votes.entry(g).or_default().entry(p).or_default().insert(f.photo);
             }
             let s = sums
                 .entry(p)
@@ -289,9 +360,15 @@ pub fn resolve(
     let group_name: BTreeMap<u32, PersonId> = votes
         .into_iter()
         .filter_map(|(g, v)| {
-            v.into_iter()
-                .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
-                .map(|(p, _)| (g, p))
+            let mut ranked: Vec<(PersonId, usize)> =
+                v.into_iter().map(|(p, photos)| (p, photos.len())).collect();
+            ranked.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+            match ranked.split_first() {
+                Some(((p, n), rest)) if *n >= MIN_LABEL_PHOTOS && rest.iter().all(|(_, m)| n > m) => {
+                    Some((g, *p))
+                }
+                _ => None,
+            }
         })
         .collect();
     let centroids: Vec<(PersonId, Vec<f32>)> =
@@ -311,14 +388,17 @@ pub fn resolve(
             }
             // Rule 3 is for faces the snapshot does not know yet.
             if group.is_none() {
-                let near = centroids
+                let mut scored: Vec<(PersonId, f32)> = centroids
                     .iter()
                     .filter(|(p, _)| !not.contains(p))
                     .map(|(p, c)| (*p, dot(c, &f.embedding)))
                     .filter(|(_, s)| *s >= NEAREST_SIMILARITY)
-                    .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)));
-                if let Some((p, _)) = near {
-                    return Who::Person(p);
+                    .collect();
+                scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+                if let Some(((p, best), rest)) = scored.split_first() {
+                    if rest.is_empty() || *best - rest[0].1 >= NEAREST_MARGIN {
+                        return Who::Person(*p);
+                    }
                 }
             }
             match group {

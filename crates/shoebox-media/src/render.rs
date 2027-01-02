@@ -264,10 +264,122 @@ pub fn thumb_from(image: DynamicImage, exif_orientation: u16) -> Result<Renditio
     thumbnail(&orient(fit(image, PREVIEW_LONG_EDGE), exif_orientation))
 }
 
+/// Triangle resample weights for one axis, matching `image::imageops::resize`
+/// with `FilterType::Triangle`: kernel `max(0, 1 - |x|)` scaled by the
+/// downscale factor, weights normalized.
+fn triangle_weights(src: u32, dst: u32) -> Vec<(u32, Vec<f32>)> {
+    let ratio = src as f32 / dst as f32;
+    let sratio = ratio.max(1.0);
+    (0..dst)
+        .map(|d| {
+            let mut inputx = (d as f32 + 0.5) * ratio;
+            let left = ((inputx - sratio).floor() as i64).clamp(0, src as i64 - 1) as u32;
+            let right = ((inputx + sratio).ceil() as i64).clamp(left as i64 + 1, src as i64) as u32;
+            inputx -= 0.5;
+            let mut ws: Vec<f32> = (left..right)
+                .map(|i| (1.0 - ((i as f32 - inputx) / sratio).abs()).max(0.0))
+                .collect();
+            let sum: f32 = ws.iter().sum();
+            for w in &mut ws {
+                *w /= sum;
+            }
+            (left, ws)
+        })
+        .collect()
+}
+
+fn resize_threads(work: u64) -> usize {
+    if work < 1_000_000 {
+        return 1;
+    }
+    std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 8)
+}
+
+fn resample_vertical_u8(src: &[u8], w: u32, h: u32, h_out: u32) -> Vec<f32> {
+    let weights = triangle_weights(h, h_out);
+    let mut out = vec![0f32; w as usize * h_out as usize * 3];
+    let row_len = w as usize * 3;
+    let threads = resize_threads(w as u64 * h_out as u64);
+    let chunk_rows = (h_out as usize).div_ceil(threads).max(1);
+    let weights = &weights;
+    std::thread::scope(|scope| {
+        for (chunk_idx, chunk) in out.chunks_mut(chunk_rows * row_len).enumerate() {
+            let base_row = chunk_idx * chunk_rows;
+            scope.spawn(move || {
+                for (local, row) in chunk.chunks_mut(row_len).enumerate() {
+                    let (left, ws) = &weights[base_row + local];
+                    for x in 0..w as usize {
+                        for (tap, &weight) in ws.iter().enumerate() {
+                            let s = ((*left as usize + tap) * w as usize + x) * 3;
+                            let d = x * 3;
+                            row[d] += f32::from(src[s]) * weight;
+                            row[d + 1] += f32::from(src[s + 1]) * weight;
+                            row[d + 2] += f32::from(src[s + 2]) * weight;
+                        }
+                    }
+                }
+            });
+        }
+    });
+    out
+}
+
+fn resample_horizontal_f32(src: &[f32], w: u32, h: u32, w_out: u32) -> Vec<u8> {
+    let weights = triangle_weights(w, w_out);
+    let mut out = vec![0u8; w_out as usize * h as usize * 3];
+    let row_len = w_out as usize * 3;
+    let threads = resize_threads(w_out as u64 * h as u64);
+    let chunk_rows = (h as usize).div_ceil(threads).max(1);
+    let weights = &weights;
+    std::thread::scope(|scope| {
+        for (chunk_idx, chunk) in out.chunks_mut(chunk_rows * row_len).enumerate() {
+            let base_row = chunk_idx * chunk_rows;
+            scope.spawn(move || {
+                for (local, row) in chunk.chunks_mut(row_len).enumerate() {
+                    let y = (base_row + local) * w as usize;
+                    for (dx, (left, ws)) in weights.iter().enumerate() {
+                        let (mut r, mut g, mut b) = (0f32, 0f32, 0f32);
+                        for (tap, &weight) in ws.iter().enumerate() {
+                            let s = (y + *left as usize + tap) * 3;
+                            r += src[s] * weight;
+                            g += src[s + 1] * weight;
+                            b += src[s + 2] * weight;
+                        }
+                        let d = dx * 3;
+                        row[d] = r.round().clamp(0.0, 255.0) as u8;
+                        row[d + 1] = g.round().clamp(0.0, 255.0) as u8;
+                        row[d + 2] = b.round().clamp(0.0, 255.0) as u8;
+                    }
+                }
+            });
+        }
+    });
+    out
+}
+
+/// [`fit`], but with a parallel separable Triangle resize. Used only by
+/// [`upright`] (faces and text): the single-threaded `image` version costs
+/// ~130 ms on a 12 MP photo, and `thumb_from`/`renditions` must stay
+/// byte-identical, so they keep [`fit`].
+fn fit_parallel(image: DynamicImage, edge: u32) -> DynamicImage {
+    if image.width().max(image.height()) <= edge {
+        return image;
+    }
+    let rgb = image.to_rgb8();
+    let scale = edge as f32 / rgb.width().max(rgb.height()) as f32;
+    let (w, h) = (
+        ((rgb.width() as f32 * scale).round() as u32).max(1),
+        ((rgb.height() as f32 * scale).round() as u32).max(1),
+    );
+    let mid = resample_vertical_u8(rgb.as_raw(), rgb.width(), rgb.height(), h);
+    let out = resample_horizontal_f32(&mid, rgb.width(), h, w);
+    DynamicImage::ImageRgb8(image::ImageBuffer::from_raw(w, h, out).unwrap())
+}
+
 /// A decoded picture brought down to at most `max_edge` px on its long side (never up), then
 /// turned upright.
 pub fn upright(image: DynamicImage, exif_orientation: u16, max_edge: u32) -> DynamicImage {
-    orient(fit(image, max_edge), exif_orientation)
+    orient(fit_parallel(image, max_edge), exif_orientation)
 }
 
 /// A `size` × `size` JPEG around a face in a decoded picture that is not yet upright. `rect` is
@@ -349,5 +461,26 @@ mod tests {
         let img = image::load_from_memory(&crop.bytes).unwrap().to_rgb8();
         let top_left = img.get_pixel(8, 8);
         assert!(top_left[0] > 200 && top_left[2] < 60, "{top_left:?}");
+    }
+
+    #[test]
+    fn parallel_fit_matches_image_crate_triangle() {
+        let (w, h) = (1200u32, 900u32);
+        let data: Vec<u8> = (0..w * h * 3)
+            .map(|i| ((i * 37 + (i / 3) * 11) % 256) as u8)
+            .collect();
+        let img = DynamicImage::ImageRgb8(image::ImageBuffer::from_raw(w, h, data).unwrap());
+        let reference = fit(img.clone(), 200);
+        let ours = fit_parallel(img, 200);
+        assert_eq!((ours.width(), ours.height()), (reference.width(), reference.height()));
+        let max_diff = reference
+            .to_rgb8()
+            .as_raw()
+            .iter()
+            .zip(ours.to_rgb8().as_raw())
+            .map(|(a, b)| (*a as i16 - *b as i16).unsigned_abs())
+            .max()
+            .unwrap();
+        assert!(max_diff <= 2, "max channel diff {max_diff}");
     }
 }

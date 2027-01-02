@@ -705,7 +705,8 @@ impl<L: LibraryStore> LibraryNode<L> {
         Ok(out)
     }
 
-    /// Read text in up to `batch` photos; true if there was any to read.
+    /// Read text in up to `batch` photos, running the reads in parallel across
+    /// `cfg.threads` (as `find_some_faces` does); true if there was any to read.
     async fn read_some_text(
         &self,
         cfg: &IndexerConfig,
@@ -716,14 +717,28 @@ impl<L: LibraryStore> LibraryNode<L> {
         if work.is_empty() {
             return Ok(false);
         }
+        // One permit per photo: bounds in-flight memory regardless of batch size.
+        let sem = Arc::new(tokio::sync::Semaphore::new(cfg.threads.max(1)));
+        let mut jobs = Vec::with_capacity(work.len().min(cfg.batch.max(1)));
         for (id, sources) in work.into_iter().take(cfg.batch.max(1)) {
+            let permit = sem.clone().acquire_owned().await.expect("semaphore open");
+            let bytes = self.source_bytes(&sources).await?;
             let e = engine.clone();
-            // The text is never logged (diagnostics must not hold what is in people's photos).
-            let read = self
-                .read_first(&sources, move |bytes| {
-                    e.read_text(bytes).map_err(|e| anyhow::anyhow!("{e}"))
-                })
-                .await?;
+            jobs.push(tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                // The text is never logged (diagnostics must not hold what is in people's photos).
+                let mut last = anyhow::anyhow!("no picture held here");
+                for b in &bytes {
+                    match e.read_text(b).map_err(|e| anyhow::anyhow!("{e}")) {
+                        Ok(text) => return (id, Ok(text)),
+                        Err(err) => last = err,
+                    }
+                }
+                (id, Err(last))
+            }));
+        }
+        for job in jobs {
+            let (id, read) = job.await?;
             match read {
                 Ok(text) => {
                     let mut o = self.inner.indexer.ocr_rows.lock().unwrap();

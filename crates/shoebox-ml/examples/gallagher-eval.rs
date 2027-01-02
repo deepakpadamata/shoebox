@@ -218,6 +218,26 @@ fn main() -> anyhow::Result<()> {
         tp as f32 / (tp + fp).max(1) as f32,
         tp as f32 / (tp + fn_).max(1) as f32
     );
+    // Per-identity split: how many groups each true person ended up in.
+    {
+        let mut by_id: BTreeMap<String, BTreeMap<u32, usize>> = BTreeMap::new();
+        for (g, idxs) in &by_group {
+            for &i in idxs {
+                *by_id.entry(mtruth[i].clone()).or_default().entry(*g).or_default() += 1;
+            }
+        }
+        let mut split = 0usize;
+        for (id, gs) in &by_id {
+            let total: usize = gs.values().sum();
+            let mut sizes: Vec<usize> = gs.values().copied().collect();
+            sizes.sort_unstable_by(|a, b| b.cmp(a));
+            if gs.len() > 1 {
+                split += 1;
+            }
+            println!("  identity {id}: {total} faces in {} groups, sizes {:?}", gs.len(), sizes);
+        }
+        println!("split identities: {split}/{} (more than one group)", by_id.len());
+    }
     // Naming: first two matched faces per identity.
     let mut ids: BTreeMap<String, usize> = BTreeMap::new();
     let mut persons: BTreeMap<PersonId, Person> = BTreeMap::new();
@@ -326,6 +346,39 @@ fn write_visual(
             if pure { "" } else { "⚠ impure" },
             thumbs(idxs)
         ));
+    }
+    // Split identities: same true person in 2+ groups (each >=2 faces, or >=3 groups).
+    {
+        let mut by_id: BTreeMap<String, BTreeMap<u32, Vec<usize>>> = BTreeMap::new();
+        for (g, idxs) in by_group {
+            for &i in idxs {
+                by_id.entry(truth[i].clone()).or_default().entry(*g).or_default().push(i);
+            }
+        }
+        let mut splits: Vec<(&String, Vec<(&u32, &Vec<usize>)>)> = by_id
+            .iter()
+            .filter(|(_, gs)| gs.len() >= 2 && gs.values().filter(|v| v.len() >= 2).count() >= 2)
+            .map(|(id, gs)| {
+                let mut v: Vec<_> = gs.iter().collect();
+                v.sort_by(|a, b| b.1.len().cmp(&a.1.len()));
+                (id, v)
+            })
+            .collect();
+        splits.sort_by(|a, b| b.1.iter().map(|(_, v)| v.len()).sum::<usize>().cmp(&a.1.iter().map(|(_, v)| v.len()).sum::<usize>()));
+        html.push_str(&format!(
+            "<h2>Split identities — same person in multiple groups ({} shown)</h2><p class=\"muted\">Each sub-block is one Shoebox group for the same ground-truth identity. This is the aging / appearance-drift failure mode.</p>",
+            splits.len()
+        ));
+        for (id, gs) in splits.iter().take(12) {
+            html.push_str(&format!("<h3>Identity {id} — {} groups</h3>", gs.len()));
+            for (g, idxs) in gs.iter().take(4) {
+                html.push_str(&format!(
+                    "<div class=\"card\"><h4>Group {g} — {} faces</h4><div class=\"grid\">{}</div></div>",
+                    idxs.len(),
+                    thumbs(idxs)
+                ));
+            }
+        }
     }
     let mut named: BTreeMap<PersonId, Vec<usize>> = BTreeMap::new();
     for (i, w) in who.iter().enumerate() {

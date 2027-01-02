@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shoebox face grouping — LFW eval</title>
+<style>
+  :root { color-scheme: light dark; --ink:#1a1a1a; --mut:#666; --line:#ddd; --accent:#2563eb; --good:#15803d; --warn:#b45309; }
+  @media (prefers-color-scheme: dark) { :root { --ink:#eee; --mut:#aaa; --line:#333; } }
+  body { font-family: system-ui, sans-serif; max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; color: var(--ink); line-height: 1.5; }
+  h1 { font-size: 1.6rem; margin-bottom: 4px; }
+  h2 { font-size: 1.15rem; margin-top: 32px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+  .sub { color: var(--mut); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 20px 0; }
+  .card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .card b { font-size: 1.5rem; display: block; }
+  .card span { color: var(--mut); font-size: .85rem; }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  tr.shipped { background: color-mix(in srgb, var(--accent) 10%, transparent); font-weight: 600; }
+  .good { color: var(--good); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  code { background: color-mix(in srgb, var(--ink) 8%, transparent); padding: 1px 5px; border-radius: 5px; font-size: .9em; }
+  pre { background: color-mix(in srgb, var(--ink) 6%, transparent); padding: 14px; border-radius: 10px; overflow-x: auto; font-size: .85rem; }
+  .note { border-left: 3px solid var(--warn); padding: 4px 12px; color: var(--mut); }
+</style>
+</head>
+<body>
+<h1>Face grouping — LFW evaluation</h1>
+<p class="sub">Shoebox YuNet + AuraFace, <code>shoebox_search::people::group</code> / <code>resolve</code> · run on nest · <code>cargo run --release -p shoebox-ml --example face-eval</code></p>
+
+<div class="cards">
+  <div class="card"><b>1,000</b><span>images tried</span></div>
+  <div class="card"><b>100%</b><span>faces detected</span></div>
+  <div class="card"><b>539</b><span>identities</span></div>
+  <div class="card"><b>0.998</b><span>grouping precision (shipped)</span></div>
+  <div class="card"><b>1.000</b><span>naming precision</span></div>
+</div>
+
+<h2>Dataset</h2>
+<p>Labeled Faces in the Wild (funneled), first 10 images per person, folder = identity.
+Single face per image, pre-cropped — easier than a real photo library, so treat recall
+as optimistic and precision as the number that should hold.</p>
+
+<h2>Embedding calibration</h2>
+<p>Same-person pairs: n=1,380, p10=0.391, median=0.577, p90=0.727.
+Different-person pairs: n=498,120, median=0.064, p90=0.142, p99=0.224.</p>
+<table>
+  <tr><th>Threshold</th><th>Pairwise precision</th><th>Pairwise recall</th></tr>
+  <tr><td>0.30</td><td>0.758</td><td>0.949</td></tr>
+  <tr><td>0.40</td><td>0.986</td><td>0.893</td></tr>
+  <tr class="shipped"><td>0.45 ← shipped</td><td>0.996</td><td>0.820</td></tr>
+  <tr><td>0.50</td><td>0.999</td><td>0.722</td></tr>
+  <tr><td>0.55</td><td>0.999</td><td>0.585</td></tr>
+  <tr><td>0.60</td><td>0.998</td><td>0.430</td></tr>
+  <tr><td>0.65</td><td>0.997</td><td>0.275</td></tr>
+  <tr><td>0.70</td><td>0.995</td><td>0.147</td></tr>
+</table>
+
+<h2>Grouping (no labels — cold start)</h2>
+<p>Frozen anchors, 0.08 margin over the runner-up, whole-group merge pass at ≥0.65.</p>
+<table>
+  <tr><th>GROUP_SIMILARITY</th><th>Groups</th><th>Largest</th><th>Singletons</th><th>Impure</th><th>Precision</th><th>Recall</th></tr>
+  <tr><td>0.55</td><td>699</td><td>10</td><td>555</td><td>1</td><td>0.999</td><td>0.502</td></tr>
+  <tr class="shipped"><td>0.45 ← shipped</td><td>610</td><td>10</td><td>458</td><td>2</td><td class="good">0.998</td><td>0.777</td></tr>
+  <tr><td>0.40</td><td>568</td><td>10</td><td>410</td><td>4</td><td>0.991</td><td>0.896</td></tr>
+</table>
+<p>0.40 gains recall but false pairs jump 5× (2 → 11) even on this easy set, so 0.45 ships.
+No collapse at any threshold: largest group is 10 (the per-person cap).</p>
+
+<h2>Naming (first 2 faces per person labelled)</h2>
+<table>
+  <tr><th>Threshold</th><th>Correct</th><th>Wrong</th><th>Unnamed</th><th>Named precision</th></tr>
+  <tr><td>0.55</td><td>871</td><td>0</td><td>129</td><td class="good">1.000</td></tr>
+  <tr class="shipped"><td>0.45 ← shipped</td><td>941</td><td>0</td><td>59</td><td class="good">1.000</td></tr>
+  <tr><td>0.40</td><td>967</td><td>0</td><td>33</td><td class="good">1.000</td></tr>
+</table>
+<p>Zero wrong names at every threshold — the ≥2-distinct-photos corroboration gate works.
+In real use fewer faces get labelled, so more groups stay unnamed/suggested; that is the
+intended trade: unnamed is fixable, a wrong name is not.</p>
+
+<h2>Shipped constants</h2>
+<pre>GROUP_SIMILARITY     = 0.45   (frozen anchor, not a moving centroid)
+GROUP_MARGIN         = 0.08   (must beat runner-up group)
+GROUP_MERGE_SIMILARITY = 0.65 (whole-group merge pass only)
+NEAREST_SIMILARITY   = 0.60   (rule 3, ungrouped faces only)
+NEAREST_MARGIN       = 0.08
+MIN_LABEL_PHOTOS     = 2      (distinct photos to name a group)</pre>
+
+<h2>Caveats</h2>
+<p class="note">LFW is single-face and pre-funneled. Expect lower recall on the real
+23k-photo library (small faces in group shots). Precision should hold better than the
+old moving-centroid grouping, which collapsed 20,754 faces into a 1,761-face top bucket.
+Not yet applied to the keeper — next step is a forced regroup on nest.</p>
+
+<p class="sub">Harness: <code>crates/shoebox-ml/examples/face-eval.rs</code> · Dataset: figshare <code>lfw-funneled.tgz</code> (scikit-learn mirror of LFW).</p>
+</body>
+</html>

@@ -65,6 +65,10 @@ fn main() -> anyhow::Result<()> {
     let root = PathBuf::from(&args[0]);
     let limit: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1000);
     let max_per: usize = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(10);
+    let out_dir: Option<PathBuf> = args
+        .windows(2)
+        .find(|w| w[0] == "--out")
+        .map(|w| PathBuf::from(&w[1]));
     let dirs = search_dirs(&[]);
     let (Some(d), Some(e)) = (locate(&FACE_DETECT, &dirs), locate(&FACE_EMBED, &dirs)) else {
         anyhow::bail!("face model files not installed (cargo xtask models)");
@@ -79,6 +83,7 @@ fn main() -> anyhow::Result<()> {
     people_dirs.sort();
     let mut faces: Vec<FaceIn> = vec![];
     let mut truth: Vec<String> = vec![]; // identity per face, parallel to `faces`
+    let mut sources: Vec<PathBuf> = vec![]; // source image per face
     let mut tried = 0usize;
     for dir in &people_dirs {
         let mut files: Vec<PathBuf> = std::fs::read_dir(dir)?
@@ -120,6 +125,7 @@ fn main() -> anyhow::Result<()> {
                 embedding: v,
             });
             truth.push(dir.file_name().unwrap().to_string_lossy().into_owned());
+            sources.push(path.clone());
         }
         if faces.len() >= limit {
             break;
@@ -268,5 +274,106 @@ fn main() -> anyhow::Result<()> {
             }
         }
     }
+    if let Some(out) = &out_dir {
+        write_visual(out, &faces, &truth, &sources, &by_group, &who, &persons, correct, wrong, unnamed)?;
+        println!("visual report: {}", out.join("report.html").display());
+    }
+    Ok(())
+}
+
+fn esc(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+fn thumbs(idxs: &[usize], truth: &[String]) -> String {
+    idxs.iter()
+        .map(|&i| format!(
+            "<figure><img src=\"img/{i}.jpg\" alt=\"{t}\" loading=\"lazy\"><figcaption>{t}</figcaption></figure>",
+            t = esc(&truth[i])
+        ))
+        .collect()
+}
+
+fn write_visual(
+    out: &Path,
+    faces: &[FaceIn],
+    truth: &[String],
+    sources: &[PathBuf],
+    by_group: &BTreeMap<u32, Vec<usize>>,
+    who: &[Who],
+    persons: &BTreeMap<PersonId, Person>,
+    correct: usize,
+    wrong: usize,
+    unnamed: usize,
+) -> anyhow::Result<()> {
+    let img_dir = out.join("img");
+    std::fs::create_dir_all(&img_dir)?;
+    for (i, src) in sources.iter().enumerate() {
+        let _ = std::fs::copy(src, img_dir.join(format!("{i}.jpg")));
+    }
+    let mut groups: Vec<(&u32, &Vec<usize>)> = by_group.iter().collect();
+    groups.sort_by(|a, b| b.1.len().cmp(&a.1.len()).then(a.0.cmp(b.0)));
+    let mut html = String::from(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Shoebox grouping — visual report</title><style>\
+         :root{color-scheme:light dark} body{font-family:system-ui,sans-serif;max-width:1000px;margin:0 auto;padding:24px 16px 64px;line-height:1.5} \
+         h1{font-size:1.6rem} h2{margin-top:36px;border-bottom:1px solid #8883;padding-bottom:6px} \
+         .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px} \
+         figure{margin:0;text-align:center} figure img{width:84px;height:84px;object-fit:cover;border-radius:50%;display:block;margin:0 auto} \
+         figcaption{font-size:.78rem;color:#888;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} \
+         .impure{border:2px solid #dc2626;border-radius:12px;padding:12px} .impure h3{color:#dc2626;margin:0 0 8px} \
+         .muted{color:#888} .card{border:1px solid #8883;border-radius:12px;padding:12px} \
+         </style></head><body><h1>Face grouping — visual report</h1>\
+         <p class=\"muted\">LFW (funneled), first 10 per person. Circular crops as in the Shoebox People page; caption under each face is the ground-truth identity. Red boxes are impure groups (more than one true person).</p>",
+    );
+    html.push_str(&format!(
+        "<h2>Input sample (first 40 faces, in dataset order)</h2><div class=\"grid\">{}</div>",
+        thumbs(&(0..faces.len().min(40)).collect::<Vec<_>>(), truth)
+    ));
+    html.push_str("<h2>Grouped by Shoebox — no labels (largest groups first)</h2>");
+    for (g, idxs) in groups.iter().take(20) {
+        let pure = idxs.iter().map(|&i| &truth[i]).collect::<BTreeSet<_>>().len() == 1;
+        html.push_str(&format!(
+            "<div class=\"card{} \"><h3>Group {g} — {} faces {}</h3><div class=\"grid\">{}</div></div>",
+            if pure { "" } else { " impure" },
+            idxs.len(),
+            if pure { "" } else { "⚠ impure" },
+            thumbs(idxs, truth)
+        ));
+    }
+    html.push_str("<h2>Singletons (sample of 24 — faces Shoebox left alone)</h2><div class=\"grid\">");
+    let singletons: Vec<usize> = groups
+        .iter()
+        .filter(|(_, v)| v.len() == 1)
+        .take(24)
+        .flat_map(|(_, v)| v.iter().copied())
+        .collect();
+    html.push_str(&thumbs(&singletons, truth));
+    html.push_str("</div>");
+    // Named people from the 2-label simulation.
+    let mut named: BTreeMap<PersonId, Vec<usize>> = BTreeMap::new();
+    for (i, w) in who.iter().enumerate() {
+        if let Who::Person(p) = w {
+            named.entry(*p).or_default().push(i);
+        }
+    }
+    let mut named: Vec<_> = named.into_iter().collect();
+    named.sort_by(|a, b| b.1.len().cmp(&a.1.len()));
+    html.push_str(&format!(
+        "<h2>Named people (2 labelled faces per person) — {correct} correct, {wrong} wrong, {unnamed} unnamed</h2>"
+    ));
+    for (p, idxs) in named.iter().take(12) {
+        let name = persons.get(p).map(|x| x.name.value.clone()).unwrap_or_default();
+        let ok = idxs.iter().all(|&i| truth[i] == name);
+        html.push_str(&format!(
+            "<div class=\"card{} \"><h3>{} — {} faces {}</h3><div class=\"grid\">{}</div></div>",
+            if ok { "" } else { " impure" },
+            esc(&name),
+            idxs.len(),
+            if ok { "" } else { "⚠ wrong name" },
+            thumbs(idxs, truth)
+        ));
+    }
+    html.push_str("</body></html>");
+    std::fs::write(out.join("report.html"), html)?;
     Ok(())
 }
